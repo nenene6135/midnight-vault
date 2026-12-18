@@ -74,6 +74,8 @@
     </div>
     <div id="shield" class="shield hidden">🌫️ 煙霧彈生效中</div>
     <div class="hud-btns">
+      <button class="btn small host-only" id="btn-restart" title="用同樣的設定重新發牌">🔄 重新開始</button>
+      <button class="btn small host-only ghost" id="btn-abort" title="結束這局，回到會議室改設定">回會議室</button>
       <button class="btn small" id="btn-tour">導覽</button>
       <button class="btn small" data-help>規則</button>
     </div>
@@ -81,6 +83,7 @@
 
   <div class="table">
     <div class="board-wrap">
+      <div id="game-settings" class="game-settings"></div>
       <div id="board" class="board"></div>
       <div id="gadgets" class="gadgets"></div>
     </div>
@@ -202,6 +205,18 @@
     <div class="tour-btns">
       <button class="btn small ghost" id="tour-skip">跳過導覽</button>
       <button class="btn small gold-sm" id="tour-next">下一步</button>
+    </div>
+  </div>
+</div>
+
+<!-- 確認視窗 -->
+<div id="confirm" class="overlay hidden">
+  <div class="end-card confirm-card">
+    <div id="confirm-title" class="confirm-title"></div>
+    <div id="confirm-text" class="end-sub"></div>
+    <div class="confirm-btns">
+      <button class="btn" id="confirm-no">取消</button>
+      <button class="btn gold-sm" id="confirm-yes">確定</button>
     </div>
   </div>
 </div>

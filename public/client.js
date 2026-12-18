@@ -58,7 +58,7 @@ function handle(msg) {
     const prev = state && state.game;
     state = msg;
     const g = state.game;
-    if (!g || !prev || g.phase !== prev.phase || g.turnId !== prev.turnId) {
+    if (!g || !prev || g.phase !== prev.phase || g.turnId !== prev.turnId || g.round !== prev.round) {
       sel = freshSel();
       if (!g || !['won', 'lost'].includes(g.phase)) endDismissed = false;
     }
@@ -179,6 +179,8 @@ function renderGame() {
   $('#alert-meter').innerHTML = Array.from({ length: g.maxAlert }, (_, i) => `<i class="${i < g.alert ? 'on' : ''}" ${i === g.maxAlert - 1 ? 'title="亮到這格就失敗"' : ''}></i>`).join('');
   $('#shield').classList.toggle('hidden', !g.shield);
   renderBoard(g);
+  renderSettings(g);
+  document.querySelectorAll('.host-only').forEach(b => b.classList.toggle('hidden', state.hostId !== me));
   renderGadgets(g, myTurn);
 
   const la = g.lastAction;
@@ -527,6 +529,43 @@ function renderActions(myStand, myTurn, g) {
   const df = $('#btn-defuse');
   if (df) df.onclick = () => sendMsg({ type: 'defuseAlarms' });
 }
+
+// ---------- 本局設定 ----------
+const PRESET_NAME = { rookie: '新手', standard: '標準', hard: '困難', custom: '自訂' };
+function settingsChips(s) {
+  const chips = [];
+  chips.push(`<b>${PRESET_NAME[s.preset] || '自訂'}</b>`);
+  chips.push(s.alarms ? `<span class="red">⚠</span> 警報線 ${s.alarms} 條${s.alarmPool > s.alarms ? `（${s.alarmPool} 個可能位置）` : ''}` : '⚠ 無警報線');
+  chips.push(s.sensors ? `<span class="sensor-c">◆</span> 感應器 ${s.sensors} 個${s.sensorPool > s.sensors ? `（${s.sensorPool} 個可能位置）` : ''}` : '◆ 無感應器');
+  chips.push(`可失誤 ${s.maxAlert - 1} 次`);
+  chips.push(`開局線索 ${s.clues} 張`);
+  chips.push(`道具 ${s.gadgets ? '開' : '關'}`);
+  chips.push(`雙指探鎖 ${s.detector ? '開' : '關'}`);
+  return chips.map(x => `<span class="chip">${x}</span>`).join('');
+}
+function renderSettings(g) {
+  if (!g.settings) return;
+  $('#game-settings').innerHTML = `<span class="gs-title">第 ${g.round} 局設定</span>${settingsChips(g.settings)}`;
+}
+
+// ---------- 確認視窗 ----------
+function ask(title, text, yesLabel, onYes) {
+  $('#confirm-title').textContent = title;
+  $('#confirm-text').innerHTML = text;
+  $('#confirm-yes').textContent = yesLabel;
+  $('#confirm').classList.remove('hidden');
+  $('#confirm-yes').onclick = () => { $('#confirm').classList.add('hidden'); onYes(); };
+}
+$('#confirm-no').onclick = () => $('#confirm').classList.add('hidden');
+$('#confirm').onclick = e => { if (e.target.id === 'confirm') $('#confirm').classList.add('hidden'); };
+$('#btn-restart').onclick = () => {
+  const ended = ['won', 'lost'].includes(state.game.phase);
+  ask('重新開始這一局？', (ended ? '' : '目前的進度會全部清除，') + '用同樣的設定重新發牌給所有人。<div class="confirm-set">' + settingsChips(state.game.settings) + '</div>', '重新開始', () => sendMsg({ type: 'start', force: true }));
+};
+$('#btn-abort').onclick = () => {
+  const ended = ['won', 'lost'].includes(state.game.phase);
+  ask('回到會議室？', (ended ? '' : '這一局會直接結束，') + '所有人回到會議室，可以重新調整難度和設定。', '回會議室', () => sendMsg({ type: 'backToLobby' }));
+};
 
 // ---------- 圖解規則 ----------
 $('#help-gadgets').innerHTML = Object.values(GADGET_INFO).map(g => `<div><span>${g.icon} <b>${g.name}</b></span>${g.desc}</div>`).join('');

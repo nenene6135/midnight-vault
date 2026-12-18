@@ -96,6 +96,8 @@ function startGame(room) {
 
   room.game = {
     phase: 'setup',
+    settings: { ...s },
+    round: (room.round = (room.round || 0) + 1),
     alert: 0,
     maxAlert: s.maxAlert,
     turn: 0,
@@ -365,7 +367,7 @@ function viewFor(room, viewer) {
     if (t.kind === 'sensor') sensorsLeft++;
   }));
   base.game = {
-    phase: g.phase, alert: g.alert, maxAlert: g.maxAlert, shield: g.shield,
+    phase: g.phase, settings: g.settings, round: g.round, alert: g.alert, maxAlert: g.maxAlert, shield: g.shield,
     turnId: room.players[g.turn] ? room.players[g.turn].id : null,
     setupCount: g.setupCount, clues: g.clues,
     detector: g.detector,
@@ -456,9 +458,11 @@ wss.on('connection', ws => {
     }
     if (msg.type === 'start') {
       if (!isHost) return;
-      if (room.game && !['won', 'lost'].includes(room.game.phase)) return;
+      const restarting = room.game && !['won', 'lost'].includes(room.game.phase);
+      if (restarting && !msg.force) return;
       if (room.players.length < MIN_PLAYERS) return send(ws, { type: 'error', text: '至少需要 2 名玩家' });
       startGame(room);
+      if (restarting) log(room, `🔄 房主 ${player.name} 重新開始了這一局。`);
       if (room.game.clues === 0) {
         room.game.phase = 'play';
         room.game.turn = Math.floor(Math.random() * room.players.length);
@@ -468,7 +472,7 @@ wss.on('connection', ws => {
       return;
     }
     if (msg.type === 'backToLobby') {
-      if (!isHost || !room.game || !['won', 'lost'].includes(room.game.phase)) return;
+      if (!isHost || !room.game) return;
       room.game = null;
       room.players = room.players.filter(p => p.connected);
       if (!room.players.find(p => p.id === room.hostId) && room.players[0]) room.hostId = room.players[0].id;

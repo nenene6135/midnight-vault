@@ -318,3 +318,16 @@ input:focus, select:focus { border-color: var(--gold); }
 .gadget-list > div span { min-width: 110px; }
 .hud { gap: 18px; }
 .hud-btns { margin-left: auto; }
+
+/* ---------- 重開與本局設定 ---------- */
+.game-settings { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: #cfc4b0; }
+.gs-title { color: var(--muted); margin-right: 4px; letter-spacing: .05em; }
+.chip { border: 1px solid var(--line); background: #17130f; padding: 3px 8px; white-space: nowrap; }
+.chip b { color: var(--gold-hi); }
+.confirm-card { width: min(460px, 92vw); }
+.confirm-title { font-size: 24px; font-weight: 900; letter-spacing: .1em; color: var(--gold-hi); }
+.confirm-btns { display: flex; gap: 10px; justify-content: center; }
+.confirm-btns .btn { min-width: 120px; }
+.confirm-set { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; font-size: 12px; }
+#confirm { z-index: 160; }
+#btn-restart { border-color: var(--gold); }
