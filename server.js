@@ -479,6 +479,16 @@ wss.on('connection', ws => {
       broadcast(room);
       return;
     }
+    if (msg.type === 'kick') {
+      if (!isHost || room.game) return;
+      const target = room.players.find(p => p.id === msg.playerId);
+      if (!target || target === player) return;
+      room.players = room.players.filter(p => p !== target);
+      send(target.ws, { type: 'kicked' });
+      if (target.ws) { const w = target.ws; target.ws = null; setTimeout(() => { try { w.close(); } catch {} }, 200); }
+      broadcast(room);
+      return;
+    }
     if (msg.type === 'leave') {
       leave();
       send(ws, { type: 'left' });

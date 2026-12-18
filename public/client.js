@@ -52,6 +52,7 @@ function sendMsg(obj) {
 
 function handle(msg) {
   if (msg.type === 'joined') { store.set({ code: msg.code, token: msg.token }); return; }
+  if (msg.type === 'kicked') { store.clear(); state = null; show('home'); toast('你已被房主移出房間'); return; }
   if (msg.type === 'resumeFailed' || msg.type === 'left') { store.clear(); state = null; show('home'); return; }
   if (msg.type === 'error') { toast(msg.text); return; }
   if (msg.type === 'state') {
@@ -128,8 +129,12 @@ function renderLobby() {
   const s = state.settings;
   $('#player-list').innerHTML = state.players.map(p => `
     <li><span>${esc(p.name)}${p.id === state.you ? '（你）' : ''}</span>
-    <span>${p.id === state.hostId ? '<span class="tag">房主</span>' : ''} ${p.connected ? '' : '<span class="off">離線</span>'}</span></li>
+    <span>${p.id === state.hostId ? '<span class="tag">房主</span>' : ''} ${p.connected ? '' : '<span class="off">離線</span>'}${isHost && p.id !== state.you ? ` <button class="kick" data-kick="${p.id}" title="把 ${esc(p.name)} 移出房間">移出</button>` : ''}</span></li>
   `).join('') + Array.from({ length: 5 - state.players.length }, () => '<li class="muted">— 空位 —</li>').join('');
+  document.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => {
+    const id = b.dataset.kick;
+    ask('移出玩家？', `確定要把 <b>${esc(nameOf(id))}</b> 移出房間嗎？對方之後還是可以用房號重新加入。`, '移出', () => sendMsg({ type: 'kick', playerId: id }));
+  });
   document.querySelectorAll('.preset').forEach(b => {
     b.classList.toggle('on', s.preset === b.dataset.preset);
     b.disabled = !isHost;

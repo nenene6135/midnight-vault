@@ -331,3 +331,7 @@ input:focus, select:focus { border-color: var(--gold); }
 .confirm-set { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 14px; font-size: 12px; }
 #confirm { z-index: 160; }
 #btn-restart { border-color: var(--gold); }
+
+/* 移出玩家 */
+.kick { margin-left: 8px; background: none; border: 1px solid #6b3b37; color: #e08a83; font-family: var(--serif); font-size: 12px; padding: 1px 8px; cursor: pointer; }
+.kick:hover { background: rgba(200,66,59,.18); border-color: var(--red); }
