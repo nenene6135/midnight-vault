@@ -38,6 +38,19 @@
     <button id="btn-copy" class="btn small">複製邀請連結</button>
     <div class="rule-line"></div>
     <ul id="player-list" class="player-list"></ul>
+    <div class="mode-switch" id="mode-switch">
+      <button class="mode-btn" data-mode="simple"><b>簡易模式</b><small>自由選難度，一局定勝負</small></button>
+      <button class="mode-btn" data-mode="mission"><b>原作模式</b><small>照原作規則，一關一關挑戰任務</small></button>
+    </div>
+    <div id="mission-panel" class="mission-panel hidden">
+      <div id="mission-list" class="mission-list"></div>
+      <div id="mission-detail" class="mission-detail"></div>
+      <div class="mission-foot">
+        <label>可失誤次數<select id="set-alertOverride"></select></label>
+        <button class="btn small ghost" id="btn-unlock-all">已經玩過？全部解鎖</button>
+      </div>
+    </div>
+    <div id="simple-panel">
     <div class="presets" id="presets">
       <button class="preset" data-preset="rookie"><b>新手</b><small>1 條警報線<br>無感應器 · 開局 2 線索<br>可失誤 5 次</small></button>
       <button class="preset" data-preset="standard"><b>標準</b><small>1 條警報線<br>2 個感應器 · 開局 1 線索<br>可失誤 4 次</small></button>
@@ -57,6 +70,7 @@
       </div>
       <div class="muted small-note">候選位置比實際數量多時，數字盤只會顯示「可能的位置」，不會知道哪個是真的。</div>
     </details>
+    </div>
     <button id="btn-start" class="btn gold">開始行動</button>
     <div id="wait-host" class="muted">等待房主開始…</div>
     <button class="btn small help-open" data-help>趁等待時看一下規則</button>
@@ -103,6 +117,7 @@
       <div id="end-title" class="end-title"></div>
       <div id="end-sub" class="end-sub"></div>
       <div class="end-btns">
+        <button id="btn-next" class="btn gold hidden">下一個任務 →</button>
         <button id="btn-again" class="btn gold">再來一局</button>
         <button id="btn-lobby" class="btn">回會議室</button>
         <button id="btn-view" class="btn ghost">查看牌面</button>
@@ -119,7 +134,7 @@
     <div class="help-pages">
 
       <div class="help-page">
-        <div class="help-step">1 / 7 · 任務目標</div>
+        <div class="help-step">1 / 8 · 任務目標</div>
         <h2>大家一起打開金庫</h2>
         <p>這是<b>合作遊戲</b>，所有人同一隊。金庫的鎖由很多個<b>鎖芯</b>組成，每個鎖芯上有一個數字（1～12，每個數字各 4 個），平均分給每個人。</p>
         <div class="demo"><div class="tile core">3</div><div class="tile core">5</div><div class="tile core">5</div><div class="tile core">9</div><div class="tile core">11</div></div>
@@ -127,7 +142,7 @@
       </div>
 
       <div class="help-page">
-        <div class="help-step">2 / 7 · 你看得到什麼</div>
+        <div class="help-step">2 / 8 · 你看得到什麼</div>
         <h2>只看得到自己的牌</h2>
         <p>你看得到自己所有牌的數字，但隊友的牌是<b>蓋著的</b>。</p>
         <div class="demo-label">隊友的牌架（你看到的樣子）</div>
@@ -138,7 +153,7 @@
       </div>
 
       <div class="help-page">
-        <div class="help-step">3 / 7 · 特殊線</div>
+        <div class="help-step">3 / 8 · 特殊線</div>
         <h2>警報線與感應器</h2>
         <p>除了一般鎖芯，牌裡還混著兩種特殊線，<b>它們的位置會標在畫面上方的數字盤上</b>：</p>
         <div class="demo"><div class="tile core">4</div><div class="tile alarm">⚠</div><div class="tile core">5</div><div class="tile sensor">◆</div><div class="tile core">6</div></div>
@@ -148,7 +163,7 @@
       </div>
 
       <div class="help-page">
-        <div class="help-step">4 / 7 · 開局：放線索</div>
+        <div class="help-step">4 / 8 · 開局：放線索</div>
         <h2>每人先公開幾張</h2>
         <p>遊戲開始時，每個人從自己的鎖芯中<b>選 1～2 張公開</b>給大家看，它會有金色外框。</p>
         <div class="demo"><div class="tile hidden-face"></div><div class="tile core clue">4<span class="clue-mark">線索</span></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div></div>
@@ -157,7 +172,7 @@
       </div>
 
       <div class="help-page">
-        <div class="help-step">5 / 7 · 輪到你時</div>
+        <div class="help-step">5 / 8 · 輪到你時</div>
         <h2>選一種行動</h2>
         <div class="act-explain">
           <div><b>① 聯手破解（最常用）</b><br>點一張<b>隊友</b>的蓋牌，猜它的數字（你手上也要有這個數字）。
@@ -171,20 +186,31 @@
       </div>
 
       <div class="help-page">
-        <div class="help-step">6 / 7 · 道具</div>
+        <div class="help-step">6 / 8 · 道具</div>
         <h2>破解數字來解鎖道具</h2>
         <p>數字盤下方有幾張道具卡，每張上面標著一個數字。<b>當那個數字的鎖芯被破解 2 個</b>，道具就解鎖，全隊共用，每張用一次，<b>使用道具不會花掉你的回合</b>。</p>
         <div class="gadget-list" id="help-gadgets"></div>
       </div>
 
       <div class="help-page">
-        <div class="help-step">7 / 7 · 輸贏與畫面</div>
+        <div class="help-step">7 / 8 · 輸贏與畫面</div>
         <h2>小心警戒度</h2>
         <div class="demo"><div class="alert-meter"><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
         <p>每次失誤，畫面上方的<b class="red">保全警戒度</b>就亮一格，全部亮滿就失敗。</p>
         <p>數字盤會顯示<b>每個數字還剩幾個</b>，以及警報線和感應器的位置。</p>
         <p>點隊友的牌時，系統會根據排列提示「這張可能是幾～幾」，第一次玩可以多參考。</p>
         <p class="tip">💡 可以討論「我覺得你左邊那張很小」，但不能說「我有兩張 7」。</p>
+      </div>
+
+      <div class="help-page">
+        <div class="help-step">8 / 8 · 原作模式</div>
+        <h2>原作模式多了什麼</h2>
+        <p><b>隊長</b>：第一關隨機，之後每局交給下一位，由隊長先行動。</p>
+        <p><b>牌架</b>：2 人時每人 2 個牌架；3 人時隊長 2 個。兩個牌架<b>各自</b>由小到大排列，但算同一手牌。</p>
+        <p><b>雙指探鎖</b>：兩張牌要在同一個牌架上。兩張都猜中時，由<b>被指的隊友</b>選要破解哪張；都沒中時，也由他選要公開哪張。</p>
+        <p><b>道具</b>：張數等於人數，解鎖後<b>任何人隨時都能用</b>，不用等自己的回合。</p>
+        <p><b>勝利</b>：所有牌架清空，警報線也要用「拆除警報線」公開掉。</p>
+        <p><b>任務</b>：新手 1–3 → 進階 4–7 → 期末考 8，通過後開啟第二金庫，每關都有特殊規則。</p>
       </div>
 
     </div>

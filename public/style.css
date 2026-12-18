@@ -335,3 +335,48 @@ input:focus, select:focus { border-color: var(--gold); }
 /* 移出玩家 */
 .kick { margin-left: 8px; background: none; border: 1px solid #6b3b37; color: #e08a83; font-family: var(--serif); font-size: 12px; padding: 1px 8px; cursor: pointer; }
 .kick:hover { background: rgba(200,66,59,.18); border-color: var(--red); }
+
+/* ---------- 原作模式（任務） ---------- */
+.mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.mode-btn {
+  background: #17130f; border: 1px solid var(--line); color: var(--cream); padding: 12px 8px; cursor: pointer;
+  display: flex; flex-direction: column; gap: 4px; font-family: var(--serif);
+}
+.mode-btn b { font-size: 17px; letter-spacing: .1em; }
+.mode-btn small { color: var(--muted); font-size: 11px; }
+.mode-btn.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 18px rgba(212,175,106,.2); }
+.mode-btn.on b { color: var(--gold-hi); }
+.mode-btn:disabled { cursor: default; }
+.mission-panel { text-align: left; margin-bottom: 12px; }
+.mission-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.mission-list .tier { grid-column: 1 / -1; font-size: 12px; color: var(--gold); letter-spacing: .15em; margin-top: 6px; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+.mission {
+  background: #17130f; border: 1px solid var(--line); color: var(--cream); padding: 6px; cursor: pointer;
+  display: flex; align-items: center; gap: 6px; font-family: var(--serif); font-size: 13px; text-align: left; min-width: 0;
+}
+.mission .m-no { font-family: var(--display); color: var(--gold); font-weight: 700; min-width: 16px; }
+.mission .m-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mission .m-st { color: var(--gold-hi); font-size: 12px; }
+.mission.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.mission.locked { opacity: .45; }
+.mission:disabled { cursor: default; }
+.mission-detail { margin-top: 12px; background: rgba(212,175,106,.06); border-left: 3px solid var(--gold); padding: 10px 12px; }
+.mission-detail p { margin: 6px 0; font-size: 14px; }
+.md-head { display: flex; align-items: baseline; gap: 10px; }
+.md-head b { font-size: 18px; color: var(--gold-hi); }
+.md-no { font-family: var(--display); font-style: italic; color: var(--gold); font-size: 13px; }
+.md-tier { margin-left: auto; font-size: 11px; color: var(--muted); border: 1px solid var(--line); padding: 1px 6px; }
+.md-chips { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; margin-top: 6px; }
+.mission-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 13px; flex-wrap: wrap; }
+.mission-foot label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.mission-foot select { width: auto; padding: 4px 6px; }
+.rule-chip { color: var(--sensor); }
+.stand-label { font-size: 11px; color: var(--muted); letter-spacing: .1em; margin: 6px 0 4px; }
+.stand-label:first-of-type { margin-top: 0; }
+.stand-head .badge.captain { background: var(--gold); color: var(--ink); font-weight: 700; }
+.tile.pending { box-shadow: 0 0 0 2px var(--sensor), 0 0 16px rgba(224,180,58,.55); }
+.timer { display: inline-block; margin-left: 10px; font-family: var(--display); color: var(--cream); border: 1px solid var(--line); padding: 0 8px; font-size: 14px; }
+.timer.low { color: #ff6b5b; border-color: #ff6b5b; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .5; } }
+.gadgets-title small { display: block; font-size: 10px; color: var(--gold); }
+
