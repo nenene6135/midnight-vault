@@ -25,18 +25,7 @@
       <input id="code" maxlength="4" placeholder="房號" autocomplete="off">
       <button id="btn-join" class="btn">加入</button>
     </div>
-    <details class="rules">
-      <summary>遊戲規則</summary>
-      <ul>
-        <li>金庫保全系統由 <b>48 個鎖芯</b>（數字 1–12，各 4 個）和少數 <b class="red">警報線</b> 組成，平均分給所有人。</li>
-        <li>每人的鎖芯<b>由小到大排列</b>，只有自己看得到數字。警報線也混在順序之中。</li>
-        <li>開局每人選一個自己的鎖芯公開，當作<b>線索</b>。</li>
-        <li><b>聯手破解</b>：指定隊友的一個鎖芯並猜數字（你自己手上也必須有這個數字）。猜對，兩個一起破解；猜錯，<b>保全警戒度</b> +1，那個鎖芯的真實數字會公開；指到<b class="red">警報線</b>，任務立刻失敗。</li>
-        <li><b>獨自破解</b>：某數字剩下的全部在你手上時，可以一次破解。</li>
-        <li><b>拆除警報線</b>：你剩下的全是警報線時，可以安全拆除。</li>
-        <li>所有鎖芯破解即勝利；警戒度到達上限或碰到警報線即失敗。不能直接跟隊友說出自己的數字喔！</li>
-      </ul>
-    </details>
+    <button class="btn help-open first-help" data-help>第一次玩？看圖解規則（3 分鐘）</button>
   </div>
 </section>
 
@@ -59,6 +48,7 @@
     </div>
     <button id="btn-start" class="btn gold">開始行動</button>
     <div id="wait-host" class="muted">等待房主開始…</div>
+    <button class="btn small help-open" data-help>趁等待時看一下規則</button>
     <button id="btn-leave" class="btn small ghost">離開房間</button>
   </div>
 </section>
@@ -72,6 +62,10 @@
       <div id="alert-meter" class="alert-meter"></div>
     </div>
     <div id="remain" class="remain"></div>
+    <div class="hud-btns">
+      <button class="btn small" id="btn-tour">導覽</button>
+      <button class="btn small" data-help>規則</button>
+    </div>
   </header>
 
   <div class="table">
@@ -99,6 +93,92 @@
     </div>
   </div>
 </section>
+
+<!-- 圖解規則 -->
+<div id="help" class="overlay hidden">
+  <div class="help-card">
+    <button class="help-x" id="help-close" aria-label="關閉">×</button>
+    <div class="help-pages">
+
+      <div class="help-page">
+        <div class="help-step">1 / 6 · 任務目標</div>
+        <h2>大家一起打開金庫</h2>
+        <p>這是<b>合作遊戲</b>，所有人同一隊。金庫的鎖由很多個<b>鎖芯</b>組成，每個鎖芯上有一個數字（1～12，每個數字各 4 個），平均分給每個人。</p>
+        <div class="demo"><div class="tile core">3</div><div class="tile core">5</div><div class="tile core">5</div><div class="tile core">9</div><div class="tile core">11</div></div>
+        <p><b class="gold">勝利：</b>把所有鎖芯都破解掉。</p>
+      </div>
+
+      <div class="help-page">
+        <div class="help-step">2 / 6 · 你看得到什麼</div>
+        <h2>只看得到自己的牌</h2>
+        <p>你看得到自己所有鎖芯的數字，但隊友的鎖芯是<b>蓋著的</b>。</p>
+        <div class="demo-label">隊友的牌架（你看到的樣子）</div>
+        <div class="demo"><div class="tile hidden-face"></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div></div>
+        <p>關鍵規則：<b>每個人的牌一定由小到大排好</b>，所以位置本身就是線索！最左邊的通常是小數字，最右邊的通常是大數字。</p>
+        <p class="warn">⚠ 不能直接跟隊友說出你的數字，要靠推理。</p>
+      </div>
+
+      <div class="help-page">
+        <div class="help-step">3 / 6 · 小心警報線</div>
+        <h2>有幾條警報線混在裡面</h2>
+        <p>除了鎖芯之外，還有 1～3 條<b class="red">警報線</b>，也混在某人的牌架裡（同樣照順序擺在某兩個數字之間）。</p>
+        <div class="demo"><div class="tile core">4</div><div class="tile core">6</div><div class="tile alarm">⚠</div><div class="tile core">7</div><div class="tile core">10</div></div>
+        <p><b class="red">只要有人去「猜」到警報線，任務立刻失敗。</b>如果你手上有警報線，你自己看得到它。</p>
+      </div>
+
+      <div class="help-page">
+        <div class="help-step">4 / 6 · 開局：放線索</div>
+        <h2>每人先公開一張</h2>
+        <p>遊戲開始時，每個人從自己的鎖芯中<b>選一個公開</b>給大家看，它會有金色外框。</p>
+        <div class="demo"><div class="tile hidden-face"></div><div class="tile core clue">4<span class="clue-mark">線索</span></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div></div>
+        <p>看到隊友第 2 張是 4，就知道他第 1 張一定 ≤ 4、後面的都 ≥ 4。</p>
+        <p class="tip">💡 小技巧：公開一個「你有好幾張」的數字，或剛好在中間的數字，對隊友最有幫助。</p>
+      </div>
+
+      <div class="help-page">
+        <div class="help-step">5 / 6 · 輪到你時：三種行動</div>
+        <h2>每回合選一種行動</h2>
+        <div class="act-explain">
+          <div><b>① 聯手破解（最常用）</b><br>點一張<b>隊友</b>的蓋牌，猜它的數字。限制：<b>你手上也要有這個數字</b>。
+            <ul><li class="ok">猜對 → 他那張和你的一張一起破解 ✅</li>
+            <li class="bad">猜錯 → 保全警戒度 +1，那張牌的真實數字公開 ❌</li>
+            <li class="bad">點到警報線 → 直接失敗 🚨</li></ul></div>
+          <div><b>② 獨自破解</b><br>如果某個數字「剩下的全部」都在你手上（例如另外兩個 7 已經被破解，剩下兩個 7 都在你這），可以直接一次破解，不用猜。</div>
+          <div><b>③ 拆除警報線</b><br>你手上剩下的只剩警報線時，可以安全拆掉。</div>
+        </div>
+      </div>
+
+      <div class="help-page">
+        <div class="help-step">6 / 6 · 輸贏與畫面</div>
+        <h2>小心警戒度</h2>
+        <div class="demo"><div class="alert-meter"><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
+        <p>每次猜錯，畫面上方的<b class="red">保全警戒度</b>就亮一格，全部亮滿就失敗。</p>
+        <p>畫面右上方的數字表會顯示<b>每個數字還剩幾個沒破解</b>，推理時很好用。</p>
+        <p>點隊友的牌時，系統會根據排列順序提示「這張可能是幾～幾」，第一次玩可以多參考。</p>
+        <p class="tip">💡 可以用語音討論「我覺得你左邊那張很小」，但不能直接說「我有兩張 7」。</p>
+      </div>
+
+    </div>
+    <div class="help-nav">
+      <button class="btn small" id="help-prev">上一頁</button>
+      <div class="help-dots" id="help-dots"></div>
+      <button class="btn small gold-sm" id="help-next">下一頁</button>
+    </div>
+  </div>
+</div>
+
+<!-- 導覽 -->
+<div id="tour" class="tour hidden">
+  <div id="tour-hole" class="tour-hole"></div>
+  <div id="tour-bubble" class="tour-bubble">
+    <div id="tour-step" class="help-step"></div>
+    <div id="tour-text"></div>
+    <div class="tour-btns">
+      <button class="btn small ghost" id="tour-skip">跳過導覽</button>
+      <button class="btn small gold-sm" id="tour-next">下一步</button>
+    </div>
+  </div>
+</div>
 
 <div id="toast" class="toast"></div>
 <script src="client.js"></script>
