@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: midnight-vault
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start

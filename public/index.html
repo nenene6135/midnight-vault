@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>午夜金庫 Midnight Vault</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700;900&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="grain"></div>
+
+<!-- 首頁 -->
+<section id="home" class="screen">
+  <div class="title-card">
+    <div class="eyebrow">A Cooperative Heist · 2–5 Thieves</div>
+    <h1>午夜金庫</h1>
+    <div class="subtitle">MIDNIGHT VAULT</div>
+    <div class="rule-line"></div>
+    <input id="name" maxlength="12" placeholder="你的代號（暱稱）" autocomplete="off">
+    <button id="btn-create" class="btn gold">建立行動（開房間）</button>
+    <div class="or">— 或 —</div>
+    <div class="join-row">
+      <input id="code" maxlength="4" placeholder="房號" autocomplete="off">
+      <button id="btn-join" class="btn">加入</button>
+    </div>
+    <details class="rules">
+      <summary>遊戲規則</summary>
+      <ul>
+        <li>金庫保全系統由 <b>48 個鎖芯</b>（數字 1–12，各 4 個）和少數 <b class="red">警報線</b> 組成，平均分給所有人。</li>
+        <li>每人的鎖芯<b>由小到大排列</b>，只有自己看得到數字。警報線也混在順序之中。</li>
+        <li>開局每人選一個自己的鎖芯公開，當作<b>線索</b>。</li>
+        <li><b>聯手破解</b>：指定隊友的一個鎖芯並猜數字（你自己手上也必須有這個數字）。猜對，兩個一起破解；猜錯，<b>保全警戒度</b> +1，那個鎖芯的真實數字會公開；指到<b class="red">警報線</b>，任務立刻失敗。</li>
+        <li><b>獨自破解</b>：某數字剩下的全部在你手上時，可以一次破解。</li>
+        <li><b>拆除警報線</b>：你剩下的全是警報線時，可以安全拆除。</li>
+        <li>所有鎖芯破解即勝利；警戒度到達上限或碰到警報線即失敗。不能直接跟隊友說出自己的數字喔！</li>
+      </ul>
+    </details>
+  </div>
+</section>
+
+<!-- 等待室 -->
+<section id="lobby" class="screen hidden">
+  <div class="title-card wide">
+    <div class="eyebrow">作戰會議室</div>
+    <div class="room-code-label">房號</div>
+    <div id="room-code" class="room-code">----</div>
+    <button id="btn-copy" class="btn small">複製邀請連結</button>
+    <div class="rule-line"></div>
+    <ul id="player-list" class="player-list"></ul>
+    <div id="settings" class="settings">
+      <label>警報線數量
+        <select id="set-alarms"><option>1</option><option>2</option><option>3</option></select>
+      </label>
+      <label>警戒度上限
+        <select id="set-alert"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
+      </label>
+    </div>
+    <button id="btn-start" class="btn gold">開始行動</button>
+    <div id="wait-host" class="muted">等待房主開始…</div>
+    <button id="btn-leave" class="btn small ghost">離開房間</button>
+  </div>
+</section>
+
+<!-- 遊戲 -->
+<section id="game" class="screen hidden">
+  <header class="hud">
+    <div class="brand">午夜金庫 <span id="g-code"></span></div>
+    <div class="alert-wrap">
+      <span class="lbl">保全警戒度</span>
+      <div id="alert-meter" class="alert-meter"></div>
+    </div>
+    <div id="remain" class="remain"></div>
+  </header>
+
+  <div class="table">
+    <div id="others" class="others"></div>
+    <div id="banner" class="banner"></div>
+    <div id="me" class="me"></div>
+    <div id="actions" class="actions"></div>
+  </div>
+
+  <aside class="log-panel">
+    <div class="log-title">行動紀錄</div>
+    <div id="log" class="log"></div>
+  </aside>
+
+  <div id="end-overlay" class="overlay hidden">
+    <div class="end-card">
+      <div id="end-title" class="end-title"></div>
+      <div id="end-sub" class="end-sub"></div>
+      <div class="end-btns">
+        <button id="btn-again" class="btn gold">再來一局</button>
+        <button id="btn-lobby" class="btn">回會議室</button>
+        <button id="btn-view" class="btn ghost">查看牌面</button>
+      </div>
+      <div id="end-wait" class="muted">等待房主決定…</div>
+    </div>
+  </div>
+</section>
+
+<div id="toast" class="toast"></div>
+<script src="client.js"></script>
+</body>
+</html>
