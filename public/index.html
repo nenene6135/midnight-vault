@@ -38,14 +38,25 @@
     <button id="btn-copy" class="btn small">複製邀請連結</button>
     <div class="rule-line"></div>
     <ul id="player-list" class="player-list"></ul>
-    <div id="settings" class="settings">
-      <label>警報線數量
-        <select id="set-alarms"><option>1</option><option>2</option><option>3</option></select>
-      </label>
-      <label>警戒度上限
-        <select id="set-alert"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select>
-      </label>
+    <div class="presets" id="presets">
+      <button class="preset" data-preset="rookie"><b>新手</b><small>1 條警報線<br>無感應器 · 開局 2 線索<br>可失誤 5 次</small></button>
+      <button class="preset" data-preset="standard"><b>標準</b><small>1 條警報線<br>2 個感應器 · 開局 1 線索<br>可失誤 4 次</small></button>
+      <button class="preset" data-preset="hard"><b>困難</b><small>3 個位置中有 2 條警報線<br>感應器也不確定<br>可失誤 3 次</small></button>
     </div>
+    <details class="custom" id="custom">
+      <summary>進階自訂</summary>
+      <div class="settings">
+        <label>警報線<select id="set-alarms"><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+        <label>警報線候選位置<select id="set-alarmPool"></select></label>
+        <label>感應器<select id="set-sensors"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+        <label>感應器候選位置<select id="set-sensorPool"></select></label>
+        <label>警戒度上限（第幾次失誤會失敗）<select id="set-alert"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option></select></label>
+        <label>開局每人線索<select id="set-clues"><option>0</option><option>1</option><option>2</option></select></label>
+        <label class="chk"><input type="checkbox" id="set-gadgets"> 道具</label>
+        <label class="chk"><input type="checkbox" id="set-detector"> 雙指探鎖</label>
+      </div>
+      <div class="muted small-note">候選位置比實際數量多時，數字盤只會顯示「可能的位置」，不會知道哪個是真的。</div>
+    </details>
     <button id="btn-start" class="btn gold">開始行動</button>
     <div id="wait-host" class="muted">等待房主開始…</div>
     <button class="btn small help-open" data-help>趁等待時看一下規則</button>
@@ -61,7 +72,7 @@
       <span class="lbl">保全警戒度</span>
       <div id="alert-meter" class="alert-meter"></div>
     </div>
-    <div id="remain" class="remain"></div>
+    <div id="shield" class="shield hidden">🌫️ 煙霧彈生效中</div>
     <div class="hud-btns">
       <button class="btn small" id="btn-tour">導覽</button>
       <button class="btn small" data-help>規則</button>
@@ -69,6 +80,10 @@
   </header>
 
   <div class="table">
+    <div class="board-wrap">
+      <div id="board" class="board"></div>
+      <div id="gadgets" class="gadgets"></div>
+    </div>
     <div id="others" class="others"></div>
     <div id="banner" class="banner"></div>
     <div id="me" class="me"></div>
@@ -101,61 +116,72 @@
     <div class="help-pages">
 
       <div class="help-page">
-        <div class="help-step">1 / 6 · 任務目標</div>
+        <div class="help-step">1 / 7 · 任務目標</div>
         <h2>大家一起打開金庫</h2>
         <p>這是<b>合作遊戲</b>，所有人同一隊。金庫的鎖由很多個<b>鎖芯</b>組成，每個鎖芯上有一個數字（1～12，每個數字各 4 個），平均分給每個人。</p>
         <div class="demo"><div class="tile core">3</div><div class="tile core">5</div><div class="tile core">5</div><div class="tile core">9</div><div class="tile core">11</div></div>
-        <p><b class="gold">勝利：</b>把所有鎖芯都破解掉。</p>
+        <p><b class="gold">勝利：</b>所有鎖芯（和感應器）都被破解。</p>
       </div>
 
       <div class="help-page">
-        <div class="help-step">2 / 6 · 你看得到什麼</div>
+        <div class="help-step">2 / 7 · 你看得到什麼</div>
         <h2>只看得到自己的牌</h2>
-        <p>你看得到自己所有鎖芯的數字，但隊友的鎖芯是<b>蓋著的</b>。</p>
+        <p>你看得到自己所有牌的數字，但隊友的牌是<b>蓋著的</b>。</p>
         <div class="demo-label">隊友的牌架（你看到的樣子）</div>
         <div class="demo"><div class="tile hidden-face"></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div></div>
-        <p>關鍵規則：<b>每個人的牌一定由小到大排好</b>，所以位置本身就是線索！最左邊的通常是小數字，最右邊的通常是大數字。</p>
+        <p>關鍵規則：<b>每個人的牌一定由小到大排好</b>，所以位置本身就是線索！一個人拿 16 張牌時，最左邊那張幾乎一定是 1 或 2。</p>
+        <p class="tip">💡 你自己的手牌也是線索：如果你一個 12 都沒有，4 個 12 一定都在隊友那裡。</p>
         <p class="warn">⚠ 不能直接跟隊友說出你的數字，要靠推理。</p>
       </div>
 
       <div class="help-page">
-        <div class="help-step">3 / 6 · 小心警報線</div>
-        <h2>有幾條警報線混在裡面</h2>
-        <p>除了鎖芯之外，還有 1～3 條<b class="red">警報線</b>，也混在某人的牌架裡（同樣照順序擺在某兩個數字之間）。</p>
-        <div class="demo"><div class="tile core">4</div><div class="tile core">6</div><div class="tile alarm">⚠</div><div class="tile core">7</div><div class="tile core">10</div></div>
-        <p><b class="red">只要有人去「猜」到警報線，任務立刻失敗。</b>如果你手上有警報線，你自己看得到它。</p>
+        <div class="help-step">3 / 7 · 特殊線</div>
+        <h2>警報線與感應器</h2>
+        <p>除了一般鎖芯，牌裡還混著兩種特殊線，<b>它們的位置會標在畫面上方的數字盤上</b>：</p>
+        <div class="demo"><div class="tile core">4</div><div class="tile alarm">⚠</div><div class="tile core">5</div><div class="tile sensor">◆</div><div class="tile core">6</div></div>
+        <p><b class="red">⚠ 警報線</b>（例如標在 4½）：一定排在 4 和 5 之間。<b class="red">誰去「猜」到它，任務立刻失敗。</b></p>
+        <p><b class="sensor-c">◆ 感應器</b>（例如標在 5⁺）：排在 5 和 6 之間，所有感應器都算「同一種」，猜的時候選「感應器」，你手上也要有感應器。感應器也要破解完才算勝利。</p>
+        <p class="tip">💡 困難模式下，數字盤只標示「可能的位置」（例如 3 個位置裡只有 2 條是真的），要更小心。</p>
       </div>
 
       <div class="help-page">
-        <div class="help-step">4 / 6 · 開局：放線索</div>
-        <h2>每人先公開一張</h2>
-        <p>遊戲開始時，每個人從自己的鎖芯中<b>選一個公開</b>給大家看，它會有金色外框。</p>
+        <div class="help-step">4 / 7 · 開局：放線索</div>
+        <h2>每人先公開幾張</h2>
+        <p>遊戲開始時，每個人從自己的鎖芯中<b>選 1～2 張公開</b>給大家看，它會有金色外框。</p>
         <div class="demo"><div class="tile hidden-face"></div><div class="tile core clue">4<span class="clue-mark">線索</span></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div><div class="tile hidden-face"></div></div>
         <p>看到隊友第 2 張是 4，就知道他第 1 張一定 ≤ 4、後面的都 ≥ 4。</p>
-        <p class="tip">💡 小技巧：公開一個「你有好幾張」的數字，或剛好在中間的數字，對隊友最有幫助。</p>
+        <p class="tip">💡 公開「你有好幾張」的數字，或位置在中間的牌，對隊友最有幫助。</p>
       </div>
 
       <div class="help-page">
-        <div class="help-step">5 / 6 · 輪到你時：三種行動</div>
-        <h2>每回合選一種行動</h2>
+        <div class="help-step">5 / 7 · 輪到你時</div>
+        <h2>選一種行動</h2>
         <div class="act-explain">
-          <div><b>① 聯手破解（最常用）</b><br>點一張<b>隊友</b>的蓋牌，猜它的數字。限制：<b>你手上也要有這個數字</b>。
+          <div><b>① 聯手破解（最常用）</b><br>點一張<b>隊友</b>的蓋牌，猜它的數字（你手上也要有這個數字）。
             <ul><li class="ok">猜對 → 他那張和你的一張一起破解 ✅</li>
-            <li class="bad">猜錯 → 保全警戒度 +1，那張牌的真實數字公開 ❌</li>
+            <li class="bad">猜錯 → 警戒度 +1，那張牌的真面目公開 ❌</li>
             <li class="bad">點到警報線 → 直接失敗 🚨</li></ul></div>
-          <div><b>② 獨自破解</b><br>如果某個數字「剩下的全部」都在你手上（例如另外兩個 7 已經被破解，剩下兩個 7 都在你這），可以直接一次破解，不用猜。</div>
-          <div><b>③ 拆除警報線</b><br>你手上剩下的只剩警報線時，可以安全拆掉。</div>
+          <div><b>② 雙指探鎖（每人每局 1 次）</b><br>指<b>同一位隊友的兩張牌</b>，猜一個數字，只要其中一張對就成功。都不對的話警戒度 +1，其中一張公開——但<b>就算碰到警報線也不會直接失敗</b>。</div>
+          <div><b>③ 獨自破解</b><br>某個數字「剩下的全部」都在你手上時，可以直接一次破解，不用猜。</div>
+          <div><b>④ 拆除警報線</b><br>你手上只剩警報線時，可以安全拆掉。</div>
         </div>
       </div>
 
       <div class="help-page">
-        <div class="help-step">6 / 6 · 輸贏與畫面</div>
+        <div class="help-step">6 / 7 · 道具</div>
+        <h2>破解數字來解鎖道具</h2>
+        <p>數字盤下方有幾張道具卡，每張上面標著一個數字。<b>當那個數字的鎖芯被破解 2 個</b>，道具就解鎖，全隊共用，每張用一次，<b>使用道具不會花掉你的回合</b>。</p>
+        <div class="gadget-list" id="help-gadgets"></div>
+      </div>
+
+      <div class="help-page">
+        <div class="help-step">7 / 7 · 輸贏與畫面</div>
         <h2>小心警戒度</h2>
         <div class="demo"><div class="alert-meter"><i class="on"></i><i class="on"></i><i></i><i></i></div></div>
-        <p>每次猜錯，畫面上方的<b class="red">保全警戒度</b>就亮一格，全部亮滿就失敗。</p>
-        <p>畫面右上方的數字表會顯示<b>每個數字還剩幾個沒破解</b>，推理時很好用。</p>
-        <p>點隊友的牌時，系統會根據排列順序提示「這張可能是幾～幾」，第一次玩可以多參考。</p>
-        <p class="tip">💡 可以用語音討論「我覺得你左邊那張很小」，但不能直接說「我有兩張 7」。</p>
+        <p>每次失誤，畫面上方的<b class="red">保全警戒度</b>就亮一格，全部亮滿就失敗。</p>
+        <p>數字盤會顯示<b>每個數字還剩幾個</b>，以及警報線和感應器的位置。</p>
+        <p>點隊友的牌時，系統會根據排列提示「這張可能是幾～幾」，第一次玩可以多參考。</p>
+        <p class="tip">💡 可以討論「我覺得你左邊那張很小」，但不能說「我有兩張 7」。</p>
       </div>
 
     </div>
