@@ -7,7 +7,7 @@ const GADGET_INFO = {
   stetho: { name: '聽診器',     icon: '🩺', desc: '選一位隊友和一個數字，公開他手上還剩幾個。', need: 'enemyGuess' },
   calm:   { name: '鎮定劑',     icon: '💊', desc: '保全警戒度 -1。', need: null },
   smoke:  { name: '煙霧彈',     icon: '🌫️', desc: '下一次失誤不會增加警戒度。', need: null },
-  pick:   { name: '備用撬鎖器', icon: '🪛', desc: '你的「雙指探鎖」可以多用一次。', need: null },
+  pick:   { name: '備用撬鎖器', icon: '🧰', desc: '你的「雙指探鎖」可以多用一次。', need: null },
   note:   { name: '便條紙',     icon: '📝', desc: '公開你自己的一張鎖芯作為線索。', need: 'ownTile' },
   radio:  { name: '無線電',     icon: '📻', desc: '指定下一位行動的隊友。', need: 'player' },
 };
@@ -83,6 +83,29 @@ function handle(msg) {
     render();
   }
 }
+
+// ---------- 手機版面 ----------
+const mqMobile = matchMedia('(max-width: 860px), (max-height: 500px) and (orientation: landscape)');
+const mqLand = matchMedia('(max-height: 500px) and (orientation: landscape)');
+const SIDE_W = 300; // 手機橫放時右側操作區寬度，要和 style.css 一致
+// 手機上把一個牌架排成一整排；真的太擠（每張不到 17px）才平均分成兩排
+function layoutRow(n, isMe, standCount) {
+  let avail = innerWidth - 34;
+  if (mqLand.matches) avail = isMe ? (standCount > 1 ? avail / 2 - 8 : avail) : avail - SIDE_W - 10;
+  const rows = avail / n < 17 ? 2 : 1;
+  const per = Math.ceil(n / rows);
+  const w = Math.min(44, avail / per - 2);
+  return { per, fs: Math.max(11, Math.min(isMe ? 24 : 20, w * 0.82)).toFixed(1) };
+}
+let lastW = innerWidth;
+addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (state && state.game) render(); } });
+$('#btn-menu').onclick = e => { e.stopPropagation(); $('#game').classList.toggle('menu-open'); };
+document.addEventListener('click', () => $('#game').classList.remove('menu-open'));
+const openLog = () => { $('#game').classList.add('log-open'); $('#log').scrollTop = $('#log').scrollHeight; };
+$('#btn-log').onclick = openLog;
+$('#ticker').onclick = openLog;
+$('#log-close').onclick = () => $('#game').classList.remove('log-open');
+$('#game-settings').onclick = () => $('#game-settings').classList.toggle('open');
 
 function show(id) { ['home', 'lobby', 'game'].forEach(s => $('#' + s).classList.toggle('hidden', s !== id)); }
 
@@ -286,6 +309,9 @@ function renderGame() {
   const logEl = $('#log');
   logEl.innerHTML = g.log.map(t => `<p>${esc(t)}</p>`).join('');
   logEl.scrollTop = logEl.scrollHeight;
+  $('#ticker').textContent = g.log[g.log.length - 1] || '';
+  // 操作區變高時，選到的隊友牌不要被擠出畫面
+  if (mqMobile.matches) { const s = document.querySelector('#others .tile.selected'); if (s) s.closest('.stand').scrollIntoView({ block: 'nearest' }); }
 
   const ended = g.phase === 'won' || g.phase === 'lost';
   $('#end-overlay').classList.toggle('hidden', !ended || endDismissed);
@@ -374,13 +400,16 @@ function renderGadgets(g, myTurn) {
   box.innerHTML = `<span class="gadgets-title">道具${g.orig ? '<small>隨時可用</small>' : ''}</span>` + g.gadgets.map(gd => {
     const info = GADGET_INFO[gd.key];
     const usable = gadgetUsable(g, gd, myTurn);
+    const short = gd.used ? '已使用' : gd.unlocked ? '可使用' : `${Math.min(gd.need, cutCount(gd.num))}/${gd.need}`;
     const status = gd.used ? '已使用' : gd.unlocked ? (usable ? '點擊使用' : '可使用') : `破解 ${Math.min(gd.need, cutCount(gd.num))}/${gd.need} 個 ${gd.num}`;
-    return `<button class="gadget ${gd.used ? 'used' : gd.unlocked ? 'ready' : 'locked'} ${sel.mode === 'gadget' && sel.gadgetId === gd.id ? 'sel' : ''}" data-g="${gd.id}" ${usable ? '' : 'disabled'} title="${info.desc}">
-      <span class="g-num">${gd.num}</span><span class="g-icon">${info.icon}</span><span class="g-name">${info.name}</span><span class="g-st">${status}</span>
+    return `<button class="gadget ${gd.used ? 'used' : gd.unlocked ? 'ready' : 'locked'} ${sel.mode === 'gadget' && sel.gadgetId === gd.id ? 'sel' : ''}" data-g="${gd.id}" data-usable="${usable ? 1 : ''}" title="${info.desc}">
+      <span class="g-num">${gd.num}</span><span class="g-icon">${info.icon}</span><span class="g-name">${info.name}</span><span class="g-st"><span class="full">${status}</span><span class="short">${short}</span></span>
     </button>`;
   }).join('');
-  box.querySelectorAll('.gadget:not([disabled])').forEach(b => b.onclick = () => {
+  box.querySelectorAll('.gadget').forEach(b => b.onclick = () => {
     const id = Number(b.dataset.g);
+    // 還不能用的道具：點一下看說明（手機沒有滑鼠提示）
+    if (!b.dataset.usable) { const i = GADGET_INFO[g.gadgets.find(x => x.id === id).key]; toast(`${i.icon} ${i.name}：${i.desc}`); return; }
     sel = sel.mode === 'gadget' && sel.gadgetId === id ? freshSel() : { ...freshSel('gadget'), gadgetId: id };
     render();
   });
@@ -422,10 +451,17 @@ function standHTML(id, isMe, myTurn, g) {
     return `<div class="${classes.join(' ')}" data-id="${t.id}" data-owner="${id}" title="${title}">${label}${clueMark}${parity}</div>`;
   };
   const count = stand.standCount || 1;
+  const tileRows = ts => {
+    const { per, fs } = mqMobile.matches ? layoutRow(ts.length, isMe, count) : { per: ts.length, fs: 24 };
+    let out = '';
+    for (let i = 0; i < ts.length; i += per) out += `${i ? '<div class="stand-label">↳ 接續上排</div>' : ''}<div class="tiles" style="--n:${per};--fs:${fs}px">${ts.slice(i, i + per).map(tileHTML).join('')}</div>`;
+    return out;
+  };
   let rows = '';
   for (let k = 0; k < count; k++) {
     const ts = stand.tiles.filter(t => (t.stand || 0) === k);
-    rows += `${count > 1 ? `<div class="stand-label">牌架 ${'AB'[k]}</div>` : ''}<div class="tiles">${ts.map(tileHTML).join('')}</div>`;
+    rows += `${count > 1 ? `<div class="rack"><div class="stand-label">牌架 ${'AB'[k]}</div>` : ''}${tileRows(ts)}`;
+    if (count > 1) rows += '</div>';
   }
   let badge = '';
   if (g.captainId === id) badge += '<span class="badge captain">隊長</span>';
@@ -436,7 +472,7 @@ function standHTML(id, isMe, myTurn, g) {
   const detBadge = det > 0 ? `<span class="det" title="雙指探鎖剩餘次數">🖐️×${det}</span>` : '';
   return `<div class="stand ${isTurn ? 'turn' : ''}">
     <div class="stand-head"><span class="nm">${esc(p.name)}${isMe ? '（你）' : ''}</span>${badge}${detBadge}<span class="cnt">剩餘 ${left}</span></div>
-    ${rows}
+    <div class="racks">${rows}</div>
   </div>`;
 }
 
@@ -498,7 +534,11 @@ function rangeHint(g, stand, tileId) {
   if (alarmsIn.length) s += `<br><span class="red">⚠ 這段範圍內${alarmsIn.some(m => !m.certain) ? '可能' : ''}藏有警報線（${alarmsIn.map(m => posLabel(m.pos)).join('、')}）</span>`;
   const sensorsIn = g.marks.sensors.filter(m => m.pos > r.lo && m.pos < r.hi && unknown(m, 'sensor'));
   if (sensorsIn.length) s += `<br><span class="sensor-c">◆ 這段範圍內${sensorsIn.some(m => !m.certain) ? '可能' : ''}有感應器（${sensorsIn.map(m => posLabel(m.pos)).join('、')}）</span>`;
-  return { html: s, range: r };
+  // 手機版：濃縮成一行
+  const marks = (list, icon, cls) => list.length ? ` <span class="${cls}">${icon}${list.some(m => !m.certain) ? '?' : ''} ${list.map(m => posLabel(m.pos)).join('、')}</span>` : '';
+  const parity = t.parity ? `・<b>${t.parity === 'odd' ? '奇數' : t.parity === 'even' ? '偶數' : '特殊線'}</b>` : '';
+  const short = `🔍 應為 <b>${r.lo}～${r.hi}</b>${parity}${alarmsIn.length || sensorsIn.length ? '，可能碰到' : ''}${marks(alarmsIn, '⚠', 'red')}${marks(sensorsIn, '◆', 'sensor-c')}`;
+  return { html: `<span class="full">${s}</span><span class="short">${short}</span>`, range: r };
 }
 
 const WAIT_TIPS = [
@@ -514,6 +554,14 @@ const WAIT_TIPS = [
 ];
 let tipIdx = Math.floor(Math.random() * WAIT_TIPS.length);
 setInterval(() => { tipIdx = (tipIdx + 1) % WAIT_TIPS.length; const el = document.querySelector('.tip-rot'); if (el) el.innerHTML = '💡 ' + WAIT_TIPS[tipIdx]; }, 9000);
+
+// 目前選的是隊友牌架上的第幾張
+function tilePlace(g) {
+  const st = g.stands.find(s => s.id === sel.targetId);
+  const t = st.tiles.find(t => t.id === sel.tileIds[0]);
+  const row = st.tiles.filter(x => (x.stand || 0) === (t.stand || 0));
+  return `${st.standCount > 1 ? `牌架 ${'AB'[t.stand]} ` : ''}第 ${row.indexOf(t) + 1} 張`;
+}
 
 function guessButtons(options, range, current) {
   return options.map(v => {
@@ -607,7 +655,7 @@ function renderActions(myStand, myTurn, g) {
 
   let html = '';
   if (soloValues.length) {
-    html += `<div class="act-block">
+    html += `<div class="act-block solo ${sel.tileIds.length || sel.guess != null ? 'picking' : ''}">
       <div class="act-title">獨自破解 <small>✨ 安全行動！這些剩下的全在你手上，不用猜</small></div>
       <div class="act-row">${soloValues.map(v => `<button class="btn solo-btn" data-v="${v}">破解全部的 ${guessName(v)}</button>`).join('')}</div>
     </div>`;
@@ -639,17 +687,17 @@ function renderActions(myStand, myTurn, g) {
       : '猜隊友一張蓋牌的數字；猜對兩人各破解一張，猜錯警戒度 +1，<b class="red">點到警報線直接失敗</b>。';
     const step1 = isDet
       ? (s1 ? `已選 <b>${esc(nameOf(sel.targetId))}</b> 的兩張牌` : `點選上方<b>同一位隊友</b>的兩張蓋牌（已選 ${sel.tileIds.length}/2）`)
-      : (s1 ? `已選 <b>${esc(nameOf(sel.targetId))}</b> 的一張牌（再點一次可取消）` : '點選上方<b>隊友</b>的一張蓋牌');
+      : (s1 ? `已選 <b>${esc(nameOf(sel.targetId))}</b> 的${tilePlace(g)}<span class="nudge mobile-only"><button class="btn small" data-step="-1" aria-label="改選左邊一張">◀</button><button class="btn small" data-step="1" aria-label="改選右邊一張">▶</button></span>` : '點選上方<b>隊友</b>的一張蓋牌');
     const myCopies = sel.guess != null ? myUncut.filter(t => sel.guess === 'S' ? t.kind === 'sensor' : t.kind === 'core' && t.value === sel.guess).length : 0;
     html += `<div class="act-block">
       ${mode}
-      <div class="hint">${desc}</div>
+      <div class="hint mode-desc">${desc}</div>
       <div class="hint"><span class="step-tag ${s1 ? '' : 'off'}">1</span>${step1}</div>
       ${hints.map((h, i) => `<div class="range-hint">${hints.length > 1 ? `第 ${i + 1} 張：` : ''}${h.html}</div>`).join('')}
-      <div class="hint"><span class="step-tag ${s2 ? '' : 'off'}">2</span>猜它是幾？<small>（只能猜你自己手上也有的；◆ 是感應器）</small></div>
-      <div class="act-row">${guessButtons(guessOpts, range, sel.guess)}</div>
-      ${myCopies > 1 ? `<div class="hint small-note">（可選）你有 ${myCopies} 張 ${guessName(sel.guess)}，可以點下方自己的牌決定猜對時要公開哪一張${sel.ownTileId ? '：已選好' : ''}。</div>` : ''}
-      <div class="act-row"><span class="step-tag ${s1 && s2 ? '' : 'off'}">3</span>
+      <div class="hint step2"><span class="step-tag ${s2 ? '' : 'off'}">2</span>猜它是幾？<small>（只能猜你自己手上也有的<span class="wide-only">；◆ 是感應器</span>）</small></div>
+      <div class="act-row nums">${guessButtons(guessOpts, range, sel.guess)}</div>
+      ${myCopies > 1 ? `<div class="hint small-note copies-note">（可選）點自己的 ${guessName(sel.guess)} 可指定猜對時要公開哪一張${sel.ownTileId ? '：已選好' : ''}。</div>` : ''}
+      <div class="act-row go-row"><span class="step-tag ${s1 && s2 ? '' : 'off'}">3</span>
         <button class="btn" id="btn-go" ${s1 && s2 ? '' : 'disabled'}>${s1 && s2 ? `確認：猜 ${esc(nameOf(sel.targetId))} 的${isDet ? '這兩張之一' : '這張'}是 ${guessName(sel.guess)}` : '確認'}</button>
       </div>
     </div>`;
@@ -658,6 +706,11 @@ function renderActions(myStand, myTurn, g) {
     box.querySelectorAll('.num-btn').forEach(b => b.onclick = () => {
       const v = b.dataset.v === 'S' ? 'S' : Number(b.dataset.v);
       sel.guess = sel.guess === v ? null : v; sel.ownTileId = null; render();
+    });
+    box.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
+      const ts = g.stands.find(s => s.id === sel.targetId).tiles.filter(t => !t.cut);
+      const t = ts[ts.findIndex(t => t.id === sel.tileIds[0]) + Number(b.dataset.step)];
+      if (t) { sel.tileIds = [t.id]; render(); }
     });
     $('#btn-go').onclick = () => {
       const go = () => {
@@ -690,7 +743,7 @@ function settingsChips(s) {
   chips.push(`道具 ${s.gadgets ? '開' : '關'}`);
   chips.push(`雙指探鎖 ${s.detector ? '開' : '關'}`);
   (s.rules || []).forEach(r => chips.push(`<span class="rule-chip">★ ${esc((state.ruleText || {})[r] || r)}</span>`));
-  return chips.map(x => `<span class="chip">${x}</span>`).join('');
+  return chips.map(x => `<span class="chip ${x.includes('rule-chip') ? 'key' : ''}">${x}</span>`).join('');
 }
 function renderSettings(g) {
   if (!g.settings) return;
@@ -698,7 +751,7 @@ function renderSettings(g) {
   const title = s.mode === 'mission'
     ? `任務 ${s.mission}「${esc(s.missionName)}」 · 隊長 ${esc(nameOf(g.captainId))}`
     : `第 ${g.round} 局設定`;
-  const patrol = g.patrolIn != null && g.phase === 'play' ? `<span class="chip"><span class="red">🚓 巡邏隊還有 ${g.patrolIn} 輪</span></span>` : '';
+  const patrol = g.patrolIn != null && g.phase === 'play' ? `<span class="chip key"><span class="red">🚓 巡邏隊還有 ${g.patrolIn} 輪</span></span>` : '';
   $('#game-settings').innerHTML = `<span class="gs-title">${title}</span>${settingsChips(s)}${patrol}`;
 }
 
@@ -755,11 +808,11 @@ const TOUR = [
   { el: '#others', text: '這是<b>隊友的牌架</b>，牌是蓋著的。但他們的牌也由小到大排列，<b>位置本身就是線索</b>：越左邊數字越小。' },
   { el: '#game-settings', text: '這一局的<b>設定</b>：模式、任務、隊長、特殊規則都列在這裡。' },
   { el: '#board', text: '<b>數字盤</b>：每個數字還剩幾個沒破解（✓ 代表全部完成）。<b class="red">⚠</b> 標出警報線的位置（例如 4½ 代表夾在 4 和 5 之間），◆ 是感應器。' },
-  { el: '#gadgets', text: '<b>道具卡</b>：左上角的數字被破解到指定數量就會解鎖，全隊共用、用一次、不花回合。滑鼠移上去可以看效果。' },
+  { el: '#gadgets', text: '<b>道具卡</b>：左上角的數字被破解到指定數量就會解鎖，全隊共用、用一次、不花回合。點一下可以看效果。' },
   { el: '.alert-wrap', text: '<b>保全警戒度</b>：每次失誤亮一格，全部亮滿任務就失敗。' },
   { el: '#actions', text: '<b>操作區</b>：輪到你的時候，這裡會一步一步告訴你可以做什麼。現在請先<b>公開自己的鎖芯當線索</b>。' },
-  { el: '.log-panel', text: '<b>行動紀錄</b>：每個人做了什麼、猜對還是猜錯，都會記在這裡。' },
-  { el: '.hud-btns', text: '忘記規則的話，隨時可以按<b>「規則」</b>看圖解，或按<b>「導覽」</b>重看這段說明。祝行動順利！🎩' },
+  { el: '.log-panel', alt: '#btn-log', text: '<b>行動紀錄</b>：每個人做了什麼、猜對還是猜錯，都會記在這裡。' },
+  { el: '.hud-btns', alt: '#btn-menu', text: '忘記規則的話，隨時可以按<b>「規則」</b>看圖解，或按<b>「導覽」</b>重看這段說明。祝行動順利！🎩' },
 ];
 let tourIdx = -1, tourPending = false;
 function startTour() { tourPending = false; tourIdx = 0; $('#tour').classList.remove('hidden'); placeTour(); }
@@ -767,7 +820,8 @@ function endTour() { tourIdx = -1; $('#tour').classList.add('hidden'); localStor
 function placeTour() {
   if (tourIdx < 0) return;
   const step = TOUR[tourIdx];
-  const el = document.querySelector(step.el);
+  let el = document.querySelector(step.el);
+  if (step.alt && (!el || !el.offsetParent)) el = document.querySelector(step.alt);
   if (!el || !el.offsetParent || !el.offsetHeight) { if (tourIdx < TOUR.length - 1) { tourIdx++; return placeTour(); } return endTour(); }
   el.scrollIntoView({ block: 'nearest' });
   const r = el.getBoundingClientRect();

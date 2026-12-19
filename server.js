@@ -411,7 +411,7 @@ function useGadget(room, player, msg) {
     log(room, `🌫️ ${player.name} 丟出煙霧彈：下一次失誤不會增加警戒度。`);
   } else if (gd.key === 'pick') {
     g.detector[player.id] = (g.detector[player.id] || 0) + 1;
-    log(room, `🪛 ${player.name} 拿到備用撬鎖器：雙指探鎖次數 +1。`);
+    log(room, `🧰 ${player.name} 拿到備用撬鎖器：雙指探鎖次數 +1。`);
   } else if (gd.key === 'note') {
     const t = player.tiles.find(t => t.id === msg.tileId);
     if (!t || t.cut || t.kind !== 'core' || t.clue) return '請選擇你自己一張還沒公開的鎖芯';
