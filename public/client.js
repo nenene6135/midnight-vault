@@ -41,6 +41,28 @@ const progress = {
   },
 };
 
+// 進度代碼：24 個任務位元＋1 個「全部解鎖」＋10 位元檢查碼，共 35 位元＝7 個字
+const CODE_CHARS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const codeCheck = v => (v + 613) % 1021; // 1021 是質數：打錯任何一個字都驗得出來
+function progressCode() {
+  let v = progress.allUnlocked() ? 2 ** 24 : 0;
+  progress.cleared().forEach(id => { if (id >= 1 && id <= 24) v += 2 ** (id - 1); });
+  let n = v * 1024 + codeCheck(v), s = '';
+  for (let i = 0; i < 7; i++) { s = CODE_CHARS[n % 32] + s; n = Math.floor(n / 32); }
+  return `MV-${s.slice(0, 3)}-${s.slice(3)}`;
+}
+function readProgressCode(text) {
+  const s = text.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/^MV(?=.{7}$)/, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  if (s.length !== 7) return null;
+  let n = 0;
+  for (const c of s) { const d = CODE_CHARS.indexOf(c); if (d < 0) return null; n = n * 32 + d; }
+  const v = Math.floor(n / 1024);
+  if (v >= 2 ** 25 || n % 1024 !== codeCheck(v)) return null;
+  const ids = [];
+  for (let id = 1; id <= 24; id++) if (Math.floor(v / 2 ** (id - 1)) % 2) ids.push(id);
+  return { ids, all: v >= 2 ** 24 };
+}
+
 function connect(onOpen) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}`);
@@ -185,6 +207,36 @@ $('#avatar-file').onchange = async e => {
 document.addEventListener('click', e => { if (e.target.closest('[data-avatar-pick]')) $('#avatar-file').click(); });
 $('#avatar-clear').onclick = () => { localStorage.removeItem('mv-avatar'); renderMyAvatar(); };
 renderMyAvatar();
+
+// ---------- 進度代碼視窗 ----------
+function renderProgressPop() {
+  const ids = [...progress.cleared()].sort((a, b) => a - b);
+  $('#pg-now').textContent = (ids.length ? `已通過 ${ids.length} 個任務（${ids.join('、')}）` : '還沒有通過任務') + (progress.allUnlocked() ? '，已全部解鎖' : '');
+  $('#pg-code').textContent = progressCode();
+}
+function progressMsg(text, ok) { $('#pg-msg').textContent = text; $('#pg-msg').className = 'pg-msg ' + (ok ? 'ok' : 'bad'); }
+document.querySelectorAll('[data-progress]').forEach(b => b.onclick = () => { $('#pg-input').value = ''; progressMsg('', true); renderProgressPop(); $('#progress-pop').classList.remove('hidden'); });
+$('#pg-close').onclick = () => $('#progress-pop').classList.add('hidden');
+$('#progress-pop').onclick = e => { if (e.target.id === 'progress-pop') $('#progress-pop').classList.add('hidden'); };
+$('#pg-copy').onclick = () => {
+  const code = progressCode();
+  const manual = () => { getSelection().selectAllChildren($('#pg-code')); progressMsg('沒辦法自動複製，請長按上面的代碼複製', false); };
+  if (!navigator.clipboard) return manual();
+  navigator.clipboard.writeText(code).then(() => progressMsg('已複製，貼到另一台裝置就可以了', true), manual);
+};
+$('#pg-apply').onclick = () => {
+  const r = readProgressCode($('#pg-input').value);
+  if (!r) return progressMsg('代碼不正確，請檢查有沒有漏字或打錯', false);
+  const before = progress.cleared().size;
+  r.ids.forEach(id => progress.add(id));
+  if (r.all) localStorage.setItem('mv-unlock-all', '1');
+  const added = progress.cleared().size - before;
+  $('#pg-input').value = '';
+  renderProgressPop();
+  if (state && !state.game) render();
+  progressMsg(added ? `已套用，新增 ${added} 個過關紀錄` : '已套用，這台裝置本來就有這些進度', true);
+};
+$('#pg-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('#pg-apply').click(); });
 
 // ---------- 道具結果視窗 ----------
 let gadgetSeen = null; // { round, n }：這一局已經看過幾則

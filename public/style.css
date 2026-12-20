@@ -385,6 +385,20 @@ input:focus, select:focus { border-color: var(--gold); }
 .avatar-edit::after { content: '✎'; position: absolute; right: -4px; bottom: -4px; width: 15px; height: 15px; border-radius: 50%; background: var(--gold); color: var(--ink); font-size: 10px; line-height: 15px; text-align: center; }
 .pl-name { display: flex; align-items: center; gap: 10px; }
 
+/* ---------- 進度代碼 ---------- */
+#progress-pop { z-index: 155; }
+.progress-card { position: relative; }
+.progress-card .rule-line { margin: 20px 0 16px; }
+.pg-label { display: block; color: var(--muted); font-size: 14px; margin: 12px 0 8px; line-height: 1.6; }
+.pg-label b { color: var(--cream); }
+.pg-code { font-family: ui-monospace, Consolas, monospace; font-size: 28px; letter-spacing: .08em; color: var(--gold-hi); margin: 8px 0 12px; user-select: all; white-space: nowrap; }
+.pg-msg { min-height: 22px; font-size: 14px; margin-top: 10px; }
+.pg-msg.ok { color: #9fd3a8; }
+.pg-msg.bad { color: #f09b94; }
+.progress-card .join-row input { letter-spacing: .06em; min-width: 0; }
+.link-btn { background: none; border: none; color: var(--muted); font-family: var(--serif); font-size: 13px; text-decoration: underline; cursor: pointer; margin-top: 16px; padding: 4px; }
+.link-btn:hover { color: var(--gold); }
+
 /* ---------- 道具結果視窗 ---------- */
 #gadget-pop { z-index: 130; }
 .gadget-card { animation: fadeIn .25s; padding: 30px 32px; }

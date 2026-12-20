@@ -29,6 +29,7 @@
       <button id="btn-join" class="btn">加入</button>
     </div>
     <button class="btn help-open first-help" data-help>第一次玩？看圖解規則（3 分鐘）</button>
+    <button type="button" class="link-btn" data-progress>任務進度代碼（換裝置接著玩）</button>
   </div>
 </section>
 
@@ -50,6 +51,7 @@
       <div id="mission-detail" class="mission-detail"></div>
       <div class="mission-foot">
         <label>可失誤次數<select id="set-alertOverride"></select></label>
+        <button type="button" class="btn small" data-progress>進度代碼</button>
         <button class="btn small ghost" id="btn-unlock-all">已經玩過？全部解鎖</button>
       </div>
     </div>
@@ -255,6 +257,25 @@
     <div id="gp-who" class="gp-who"></div>
     <div id="gp-text" class="gp-text"></div>
     <button class="btn gold" id="gp-ok">知道了</button>
+  </div>
+</div>
+
+<!-- 進度代碼 -->
+<div id="progress-pop" class="overlay hidden">
+  <div class="end-card progress-card">
+    <button class="help-x" id="pg-close" aria-label="關閉">×</button>
+    <div class="confirm-title">任務進度代碼</div>
+    <div class="pg-label">你目前的進度：<b id="pg-now"></b></div>
+    <div id="pg-code" class="pg-code"></div>
+    <button class="btn small" id="pg-copy">複製代碼</button>
+    <div class="rule-line"></div>
+    <label class="pg-label" for="pg-input">貼上另一台裝置的代碼</label>
+    <div class="join-row">
+      <input id="pg-input" maxlength="16" placeholder="MV-XXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="btn" id="pg-apply">套用</button>
+    </div>
+    <div id="pg-msg" class="pg-msg" role="status"></div>
+    <p class="small-note muted">套用後會和這台裝置的進度合併，不會蓋掉原本的過關紀錄。每次過新的任務，代碼都會改變，記得重新複製。</p>
   </div>
 </div>
 
