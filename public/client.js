@@ -66,6 +66,7 @@ function sendMsg(obj) {
 
 function handle(msg) {
   if (msg.type === 'joined') { store.set({ code: msg.code, token: msg.token }); return; }
+  if (msg.type === 'avatars') { avatars = msg.map || {}; if (state) render(); return; }
   if (msg.type === 'kicked') { store.clear(); state = null; show('home'); toast('你已被房主移出房間'); return; }
   if (msg.type === 'resumeFailed' || msg.type === 'left') { store.clear(); state = null; show('home'); return; }
   if (msg.type === 'error') { toast(msg.text); return; }
@@ -78,6 +79,7 @@ function handle(msg) {
       sel = freshSel();
       if (!g || !['won', 'lost'].includes(g.phase)) endDismissed = false;
     }
+    queueGadgetPops(g);
     deadline = g && g.timeLeft != null ? Date.now() + g.timeLeft : null;
     if (g && g.orig && g.phase === 'won') progress.add(g.settings.mission);
     render();
@@ -129,14 +131,87 @@ function getName() {
   localStorage.setItem('mv-name', n);
   return n;
 }
-$('#btn-create').onclick = () => { const name = getName(); if (name) sendMsg({ type: 'create', name }); };
+$('#btn-create').onclick = () => { const name = getName(); if (name) sendMsg({ type: 'create', name, avatar: myAvatar() }); };
 $('#btn-join').onclick = () => {
   const name = getName(); if (!name) return;
   const code = $('#code').value.trim().toUpperCase();
   if (code.length !== 4) return toast('請輸入 4 碼房號');
-  sendMsg({ type: 'join', name, code });
+  sendMsg({ type: 'join', name, code, avatar: myAvatar() });
 };
 $('#code').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-join').click(); });
+
+// ---------- 大頭貼 ----------
+let avatars = {};
+const myAvatar = () => localStorage.getItem('mv-avatar') || null;
+const AVATAR_OK = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+function avatarHTML(p) {
+  const src = avatars[p.id];
+  return src && AVATAR_OK.test(src) ? `<span class="avatar"><img src="${src}" alt=""></span>` : `<span class="avatar">${esc([...p.name][0] || '?')}</span>`;
+}
+function renderMyAvatar() {
+  const a = myAvatar();
+  $('#avatar-preview').innerHTML = a && AVATAR_OK.test(a) ? `<img src="${a}" alt="">` : '＋';
+  $('#avatar-tip').textContent = a ? '更換大頭貼' : '加入大頭貼';
+  $('#avatar-clear').classList.toggle('hidden', !a);
+}
+// 裁成正方形、縮到 96×96 再上傳（順便去掉照片裡的位置等資訊）
+async function shrinkAvatar(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas');
+    c.width = c.height = 96;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#221e1a';
+    ctx.fillRect(0, 0, 96, 96);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 96, 96);
+    return c.toDataURL('image/jpeg', 0.82);
+  } finally { URL.revokeObjectURL(url); }
+}
+$('#avatar-file').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    localStorage.setItem('mv-avatar', await shrinkAvatar(file));
+    renderMyAvatar();
+    if (state) sendMsg({ type: 'avatar', avatar: myAvatar() });
+  } catch { toast('這張圖片打不開，換一張試試'); }
+};
+document.addEventListener('click', e => { if (e.target.closest('[data-avatar-pick]')) $('#avatar-file').click(); });
+$('#avatar-clear').onclick = () => { localStorage.removeItem('mv-avatar'); renderMyAvatar(); };
+renderMyAvatar();
+
+// ---------- 道具結果視窗 ----------
+let gadgetSeen = null; // { round, n }：這一局已經看過幾則
+let gadgetQueue = [];
+function queueGadgetPops(g) {
+  if (!g) { gadgetSeen = null; gadgetQueue = []; $('#gadget-pop').classList.add('hidden'); return; }
+  const ev = g.gadgetEvents || [];
+  // 剛打開或重新整理網頁：之前用過的不再跳出來
+  if (!gadgetSeen) { gadgetSeen = { round: g.round, n: ev.length }; return; }
+  if (gadgetSeen.round !== g.round) { gadgetSeen = { round: g.round, n: 0 }; gadgetQueue = []; $('#gadget-pop').classList.add('hidden'); }
+  gadgetQueue.push(...ev.slice(gadgetSeen.n));
+  gadgetSeen.n = ev.length;
+  if ($('#gadget-pop').classList.contains('hidden')) nextGadgetPop();
+}
+function nextGadgetPop() {
+  const ev = gadgetQueue.shift();
+  $('#gadget-pop').classList.toggle('hidden', !ev);
+  if (!ev) return;
+  const info = GADGET_INFO[ev.key];
+  const p = state.players.find(p => p.id === ev.playerId);
+  $('#gp-icon').textContent = info.icon;
+  $('#gp-title').textContent = info.name;
+  $('#gp-who').innerHTML = p ? `${avatarHTML(p)}<span>${ev.playerId === state.you ? '你' : esc(p.name)} 使用了道具</span>` : '';
+  $('#gp-text').textContent = ev.text.replace(/^\S+ /, '');
+}
+$('#gp-ok').onclick = nextGadgetPop;
+$('#gadget-pop').onclick = e => { if (e.target.id === 'gadget-pop') nextGadgetPop(); };
 
 // ---------- 等待室 ----------
 $('#btn-copy').onclick = () => {
@@ -172,7 +247,7 @@ function renderLobby() {
   const s = state.settings;
   const mission = s.mode === 'mission';
   $('#player-list').innerHTML = state.players.map(p => `
-    <li><span>${esc(p.name)}${p.id === state.you ? '（你）' : ''}</span>
+    <li><span class="pl-name">${p.id === state.you ? `<button type="button" class="avatar-edit" data-avatar-pick title="更換大頭貼">${avatarHTML(p)}</button>` : avatarHTML(p)}${esc(p.name)}${p.id === state.you ? '（你）' : ''}</span>
     <span>${p.id === state.hostId ? '<span class="tag">房主</span>' : ''} ${p.connected ? '' : '<span class="off">離線</span>'}${isHost && p.id !== state.you ? ` <button class="kick" data-kick="${p.id}" title="把 ${esc(p.name)} 移出房間">移出</button>` : ''}</span></li>
   `).join('') + Array.from({ length: 5 - state.players.length }, () => '<li class="muted">— 空位 —</li>').join('');
   document.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => {
@@ -291,6 +366,8 @@ function renderGame() {
   const order = state.players.map(p => p.id);
   const myIdx = order.indexOf(me);
   const others = order.slice(myIdx + 1).concat(order.slice(0, myIdx));
+  // 重畫時讓光框接著跑，不要每次從頭開始
+  document.documentElement.style.setProperty('--spin-at', `-${Date.now() % 2400}ms`);
   $('#others').innerHTML = others.map(id => standHTML(id, false, myTurn, g)).join('');
   $('#me').innerHTML = standHTML(me, true, myTurn, g);
 
@@ -372,9 +449,11 @@ function renderBoard(g) {
   const seen = visibleSpecial(g);
   const hidden = g.remaining == null;
   const markHTML = (m, kind) => {
-    const isFound = seen.some(t => t.kind === kind && Math.abs(t.pos - m.pos) < 0.01 && t.cut);
+    // 這種特殊線已經全部破解：剩下的候選位置都是假的，一起變灰
+    const allCut = seen.filter(t => t.kind === kind && t.cut).length >= g.marks[kind + 'Count'];
+    const isFound = allCut || seen.some(t => t.kind === kind && Math.abs(t.pos - m.pos) < 0.01 && t.cut);
     const icon = kind === 'alarm' ? '⚠' : '◆';
-    const tip = kind === 'alarm'
+    const tip = allCut ? (kind === 'alarm' ? '警報線已全部拆除' : '感應器已全部破解') : kind === 'alarm'
       ? (m.certain ? `警報線在 ${Math.floor(m.pos)} 和 ${Math.floor(m.pos) + 1} 之間` : `可能有警報線在 ${Math.floor(m.pos)} 和 ${Math.floor(m.pos) + 1} 之間（不確定）`)
       : (m.certain ? `感應器緊接在 ${Math.floor(m.pos)} 後面` : `可能有感應器緊接在 ${Math.floor(m.pos)} 後面（不確定）`);
     return `<div class="mark ${kind} ${m.certain ? '' : 'maybe'} ${isFound ? 'found' : ''}" title="${tip}">${icon}${m.certain ? '' : '?'}</div>`;
@@ -425,11 +504,15 @@ function standHTML(id, isMe, myTurn, g) {
   const need = gd ? GADGET_INFO[gd.key].need : null;
   const pd = g.pending;
   const choosing = pd && pd.targetId === state.you && isMe;
+  const iHave = new Set(g.stands.find(s => s.id === state.you).tiles.filter(t => !t.cut && t.kind !== 'alarm').map(t => t.kind === 'sensor' ? 'S' : t.value));
   const tileHTML = t => {
     const classes = ['tile'];
     classes.push(t.kind === null ? 'hidden-face' : t.kind);
     if (t.cut) classes.push('cut');
     if (t.clue) classes.push('clue');
+    if (t.first) classes.push('first');
+    // 已知數字、我手上也有：可以安全聯手破解，用跑動的光框標出來
+    if (!isMe && myTurn && !gd && sel.mode === 'dual' && !t.cut && (t.kind === 'sensor' ? iHave.has('S') : t.kind === 'core' && iHave.has(t.value))) classes.push('can-cut');
     let pickable = false;
     if (setupPick && t.kind === 'core' && !t.cut && !t.clue) pickable = true;
     if (choosing && pd.tileIds.includes(t.id)) pickable = true;
@@ -445,9 +528,9 @@ function standHTML(id, isMe, myTurn, g) {
     if (sel.tileIds.includes(t.id) || sel.ownTileId === t.id || (need === 'enemyGuess' && sel.targetId === id && !isMe)) classes.push('selected');
     if (pd && pd.tileIds.includes(t.id)) classes.push('pending');
     const label = t.kind === 'core' ? t.value : t.kind === 'alarm' ? '⚠' : t.kind === 'sensor' ? '◆' : '';
-    const clueMark = t.clue && !t.cut ? `<span class="clue-mark">${isMe ? '已公開' : '線索'}</span>` : '';
+    const clueMark = t.first && t.cut ? '<span class="clue-mark">首張</span>' : t.clue && !t.cut ? `<span class="clue-mark">${t.first ? '首張' : isMe ? '已公開' : '線索'}</span>` : '';
     const parity = t.parity && !t.cut && (t.kind === null || isMe) ? `<span class="parity">${t.parity === 'odd' ? '奇' : t.parity === 'even' ? '偶' : '特'}</span>` : '';
-    const title = t.kind === 'alarm' ? `警報線（${posLabel(t.pos)}）` : t.kind === 'sensor' ? `感應器（${posLabel(t.pos)}）` : '';
+    const title = t.first ? `開局公開的第一張牌${t.cut ? '（已破解）' : ''}` : t.kind === 'alarm' ? `警報線（${posLabel(t.pos)}）` : t.kind === 'sensor' ? `感應器（${posLabel(t.pos)}）` : '';
     return `<div class="${classes.join(' ')}" data-id="${t.id}" data-owner="${id}" title="${title}">${label}${clueMark}${parity}</div>`;
   };
   const count = stand.standCount || 1;
@@ -471,7 +554,7 @@ function standHTML(id, isMe, myTurn, g) {
   const det = g.detector[id] || 0;
   const detBadge = det > 0 ? `<span class="det" title="雙指探鎖剩餘次數">🖐️×${det}</span>` : '';
   return `<div class="stand ${isTurn ? 'turn' : ''}">
-    <div class="stand-head"><span class="nm">${esc(p.name)}${isMe ? '（你）' : ''}</span>${badge}${detBadge}<span class="cnt">剩餘 ${left}</span></div>
+    <div class="stand-head">${avatarHTML(p)}<span class="nm">${esc(p.name)}${isMe ? '（你）' : ''}</span>${badge}${detBadge}<span class="cnt">剩餘 ${left}</span></div>
     <div class="racks">${rows}</div>
   </div>`;
 }
@@ -529,7 +612,9 @@ function rangeHint(g, stand, tileId) {
   s += '。';
   if (t.parity) s += ` 已知它是<b>${t.parity === 'odd' ? '奇數' : t.parity === 'even' ? '偶數' : '特殊線'}</b>。`;
   const known = visibleSpecial(g);
-  const unknown = (m, kind) => !known.some(x => x.kind === kind && Math.abs(x.pos - m.pos) < 0.01);
+  // 真的那幾個都已經看到了，其他候選位置就一定是假的
+  const allKnown = kind => known.filter(x => x.kind === kind).length >= g.marks[kind + 'Count'];
+  const unknown = (m, kind) => !allKnown(kind) && !known.some(x => x.kind === kind && Math.abs(x.pos - m.pos) < 0.01);
   const alarmsIn = g.marks.alarms.filter(m => m.pos > r.lo && m.pos < r.hi && unknown(m, 'alarm'));
   if (alarmsIn.length) s += `<br><span class="red">⚠ 這段範圍內${alarmsIn.some(m => !m.certain) ? '可能' : ''}藏有警報線（${alarmsIn.map(m => posLabel(m.pos)).join('、')}）</span>`;
   const sensorsIn = g.marks.sensors.filter(m => m.pos > r.lo && m.pos < r.hi && unknown(m, 'sensor'));

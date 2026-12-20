@@ -22,13 +22,17 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 const rooms = new Map();
 
 const MAX_PLAYERS = 5;
 const MIN_PLAYERS = 2;
 const VALUES = 12;
 const COPIES = 4;
+// 大頭貼：前端先縮成 96×96，這裡只收小張的圖片資料
+const AVATAR_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
+const AVATAR_MAX = 24000;
+const cleanAvatar = v => (typeof v === 'string' && v.length <= AVATAR_MAX && AVATAR_RE.test(v) ? v : null);
 const CHOICE_TIMEOUT = 30000;
 
 // 道具（原創）：剪掉對應數字的鎖芯後解鎖，各用一次
@@ -109,7 +113,7 @@ function send(ws, msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m
 const clamp = (v, lo, hi, d) => { v = Number(v); return Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d; };
 
 function newRoom(code) {
-  return { code, players: [], hostId: null, settings: { mode: 'simple', preset: 'rookie', ...PRESETS.rookie, mission: 1, alertOverride: 0 }, game: null, captain: null, round: 0 };
+  return { code, players: [], hostId: null, settings: { mode: 'simple', preset: 'rookie', ...PRESETS.rookie, mission: 1, alertOverride: 0 }, game: null, captain: null, lastCaptainId: null, seatSeq: 0, round: 0 };
 }
 
 // 原作模式下這一局實際使用的設定
@@ -142,8 +146,15 @@ function startGame(room) {
   const n = room.players.length;
 
   // 隊長：原作模式第一局隨機，之後每局交給左手邊（下一位）
-  if (orig) room.captain = room.captain == null ? Math.floor(Math.random() * n) : (room.captain + 1) % n;
-  else room.captain = null;
+  // （依加入順序輪流，跟打亂後的座位無關，這樣每個人都輪得到）
+  const bySeat = [...room.players].sort((a, b) => a.seat - b.seat);
+  shuffle(room.players); // 每一局重新打亂座位
+  if (orig) {
+    const last = bySeat.findIndex(p => p.id === room.lastCaptainId);
+    const cap = last < 0 ? bySeat[Math.floor(Math.random() * n)] : bySeat[(last + 1) % n];
+    room.lastCaptainId = cap.id;
+    room.captain = room.players.indexOf(cap);
+  } else room.captain = null;
 
   const tiles = [];
   let uid = 0;
@@ -168,7 +179,7 @@ function startGame(room) {
   });
   tiles.forEach((t, i) => {
     const slot = slots[i % slots.length];
-    Object.assign(t, { cut: false, clue: false, revealed: false, parity: null, stand: slot.stand });
+    Object.assign(t, { cut: false, clue: false, first: false, revealed: false, parity: null, stand: slot.stand });
     slot.p.tiles.push(t);
   });
   room.players.forEach(p => p.tiles.sort((a, b) => a.stand - b.stand || a.sort - b.sort || a.id - b.id));
@@ -201,6 +212,7 @@ function startGame(room) {
     pending: null,
     deadline: null,
     gadgets,
+    gadgetEvents: [],
     marks: {
       alarms: alarmCand.map(k => ({ pos: k + 0.5, certain: s.alarmPool === s.alarms })),
       alarmCount: s.alarms,
@@ -424,6 +436,7 @@ function useGadget(room, player, msg) {
     log(room, `📻 ${player.name} 使用無線電：下一位由 ${target.name} 行動。`);
   }
   gd.used = true;
+  g.gadgetEvents.push({ key: gd.key, playerId: player.id, text: g.log[g.log.length - 1] });
   return null;
 }
 
@@ -438,6 +451,7 @@ function handleAction(room, player, msg) {
     if (!t || t.kind !== 'core') return '只能選擇自己的一般鎖芯';
     if (t.clue) return '這張已經公開了';
     t.clue = true;
+    t.first = true; // 開局公開的牌，破解後畫面上仍會特別標示
     g.setupCount[player.id]++;
     log(room, `${player.name} 公開線索：有一個鎖芯是 ${t.value}。`);
     if (room.players.every(p => g.setupCount[p.id] >= g.clues)) beginPlay(room);
@@ -596,6 +610,7 @@ function viewFor(room, viewer) {
     setupCount: g.setupCount, clues: g.clues,
     detector: g.detector,
     gadgets: g.gadgets,
+    gadgetEvents: g.gadgetEvents,
     marks: g.marks,
     pending: g.pending ? { kind: g.pending.kind, actorId: g.pending.actorId, targetId: g.pending.targetId, tileIds: g.pending.tileIds, guess: g.pending.guess } : null,
     patrolIn: g.rules.includes('patrol') ? PATROL_EVERY - ((g.laps || 0) % PATROL_EVERY) : null,
@@ -610,7 +625,7 @@ function viewFor(room, viewer) {
       tiles: p.tiles.map(t => {
         const visible = p.id === viewer.id || t.cut || t.clue || t.revealed;
         return {
-          id: t.id, cut: t.cut, clue: t.clue, parity: t.parity, stand: t.stand,
+          id: t.id, cut: t.cut, clue: t.clue, first: t.first, parity: t.parity, stand: t.stand,
           kind: visible ? t.kind : null,
           value: visible ? t.value : null,
           pos: visible ? t.sort : null,
@@ -619,6 +634,12 @@ function viewFor(room, viewer) {
     })),
   };
   return base;
+}
+// 大頭貼資料比較大，只在有變動或有人（重新）連上時才送，不跟著每次狀態更新
+function sendAvatars(room, only) {
+  const map = {};
+  room.players.forEach(p => { if (p.avatar) map[p.id] = p.avatar; });
+  (only ? [only] : room.players).forEach(p => send(p.ws, { type: 'avatars', map }));
 }
 function broadcast(room) { room.players.forEach(p => send(p.ws, viewFor(room, p))); }
 
@@ -637,6 +658,7 @@ wss.on('connection', ws => {
       room = r; player = p;
       if (p.ws && p.ws !== ws) try { p.ws.close(); } catch {}
       p.ws = ws; p.connected = true;
+      sendAvatars(room, p);
       broadcast(room);
       return;
     }
@@ -654,17 +676,25 @@ wss.on('connection', ws => {
         if (r.players.some(p => p.name === name)) return send(ws, { type: 'error', text: '房間裡已經有人用這個暱稱' });
         room = r;
       }
-      player = { id: crypto.randomUUID(), token: crypto.randomUUID(), name, ws, connected: true, tiles: [] };
+      player = { id: crypto.randomUUID(), token: crypto.randomUUID(), name, ws, connected: true, tiles: [], seat: room.seatSeq++, avatar: cleanAvatar(msg.avatar) };
       room.players.push(player);
       if (!room.hostId) room.hostId = player.id;
       room.captain = null;
       send(ws, { type: 'joined', code: room.code, token: player.token });
+      sendAvatars(room);
       broadcast(room);
       return;
     }
 
     if (!room || !player) return;
     const isHost = room.hostId === player.id;
+
+    if (msg.type === 'avatar') {
+      player.avatar = msg.avatar ? cleanAvatar(msg.avatar) : null;
+      if (msg.avatar && !player.avatar) return send(ws, { type: 'error', text: '這張圖片沒辦法使用，換一張試試' });
+      sendAvatars(room);
+      return;
+    }
 
     if (msg.type === 'settings') {
       if (!isHost || room.game) return;
@@ -713,7 +743,7 @@ wss.on('connection', ws => {
       clearTimers(room);
       room.game = null;
       const before = room.players.length;
-      room.players = room.players.filter(p => p.connected);
+      room.players = room.players.filter(p => p.connected).sort((a, b) => a.seat - b.seat);
       if (room.players.length !== before) room.captain = null;
       if (!room.players.find(p => p.id === room.hostId) && room.players[0]) room.hostId = room.players[0].id;
       broadcast(room);

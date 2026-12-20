@@ -18,6 +18,9 @@
     <h1>午夜金庫</h1>
     <div class="subtitle">MIDNIGHT VAULT</div>
     <div class="rule-line"></div>
+    <button type="button" id="avatar-pick" class="avatar-pick" data-avatar-pick><span id="avatar-preview" class="avatar big"></span><span class="avatar-tip" id="avatar-tip">加入大頭貼</span></button>
+    <button type="button" id="avatar-clear" class="avatar-clear hidden">移除大頭貼</button>
+    <input type="file" id="avatar-file" accept="image/*" hidden>
     <input id="name" maxlength="12" placeholder="你的代號（暱稱）" autocomplete="off">
     <button id="btn-create" class="btn gold">建立行動（開房間）</button>
     <div class="or">— 或 —</div>
@@ -241,6 +244,17 @@
       <button class="btn small ghost" id="tour-skip">跳過導覽</button>
       <button class="btn small gold-sm" id="tour-next">下一步</button>
     </div>
+  </div>
+</div>
+
+<!-- 道具使用結果 -->
+<div id="gadget-pop" class="overlay hidden">
+  <div class="end-card gadget-card">
+    <div id="gp-icon" class="gp-icon"></div>
+    <div id="gp-title" class="confirm-title"></div>
+    <div id="gp-who" class="gp-who"></div>
+    <div id="gp-text" class="gp-text"></div>
+    <button class="btn gold" id="gp-ok">知道了</button>
   </div>
 </div>
 
