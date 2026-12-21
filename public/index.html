@@ -249,6 +249,20 @@
   </div>
 </div>
 
+<!-- 大頭貼裁切 -->
+<div id="avatar-edit" class="overlay hidden">
+  <div class="end-card ae-card">
+    <div class="confirm-title">調整大頭貼</div>
+    <canvas id="ae-canvas" class="ae-canvas" width="480" height="480"></canvas>
+    <label class="ae-zoom"><span>－</span><input type="range" id="ae-zoom" min="1" max="5" step="0.01" value="1" aria-label="縮放"><span>＋</span></label>
+    <div class="muted small-note">拖曳照片移動位置，用滑桿、滾輪或兩指縮放。圓圈裡的範圍就是大頭貼。</div>
+    <div class="confirm-btns">
+      <button class="btn" id="ae-cancel">取消</button>
+      <button class="btn gold-sm" id="ae-ok">使用這張</button>
+    </div>
+  </div>
+</div>
+
 <!-- 道具使用結果 -->
 <div id="gadget-pop" class="overlay hidden">
   <div class="end-card gadget-card">

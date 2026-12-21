@@ -43,7 +43,7 @@ const GADGETS = {
   smoke:  { name: '煙霧彈',     desc: '下一次失誤不會增加警戒度。' },
   pick:   { name: '備用撬鎖器', desc: '使用者的「雙指探鎖」可以多用一次。' },
   note:   { name: '便條紙',     desc: '公開使用者自己的一張鎖芯作為線索。' },
-  radio:  { name: '無線電',     desc: '指定下一位行動的隊友（取代正常順序）。' },
+  thermo: { name: '熱像儀',     desc: '選一張隊友的蓋牌和一個數字，公開那張牌比這個數字大、小，還是剛好就是它。' },
 };
 
 const PRESETS = {
@@ -429,11 +429,20 @@ function useGadget(room, player, msg) {
     if (!t || t.cut || t.kind !== 'core' || t.clue) return '請選擇你自己一張還沒公開的鎖芯';
     t.clue = true;
     log(room, `📝 ${player.name} 使用便條紙：公開自己有一個鎖芯是 ${t.value}。`);
-  } else if (gd.key === 'radio') {
+  } else if (gd.key === 'thermo') {
     const target = playerById(room, msg.targetId);
-    if (!target || !uncut(target).length) return '請選擇還有牌的隊友';
-    g.nextOverride = target.id;
-    log(room, `📻 ${player.name} 使用無線電：下一位由 ${target.name} 行動。`);
+    const t = target && target !== player && target.tiles.find(t => t.id === msg.tileId);
+    const n = Number(msg.guess);
+    if (!t || t.cut) return '請選擇隊友的一張未破解的牌';
+    if (!(n >= 1 && n <= VALUES && Number.isInteger(n))) return '請選擇一個數字';
+    // 特殊線用它在數字盤上的位置比較（例如 4½ 比 4 大）
+    if (t.kind === 'core' && t.value === n) {
+      t.clue = true;
+      log(room, `🌡️ ${player.name} 使用熱像儀：${target.name} 的那張牌剛好就是 ${n}（已公開）。`);
+    } else {
+      t.cmp = { rel: t.sort > n ? '>' : '<', n };
+      log(room, `🌡️ ${player.name} 使用熱像儀：${target.name} 的那張牌比 ${n} ${t.sort > n ? '大' : '小'}。`);
+    }
   }
   gd.used = true;
   g.gadgetEvents.push({ key: gd.key, playerId: player.id, text: g.log[g.log.length - 1] });
@@ -625,7 +634,7 @@ function viewFor(room, viewer) {
       tiles: p.tiles.map(t => {
         const visible = p.id === viewer.id || t.cut || t.clue || t.revealed;
         return {
-          id: t.id, cut: t.cut, clue: t.clue, first: t.first, parity: t.parity, stand: t.stand,
+          id: t.id, cut: t.cut, clue: t.clue, first: t.first, parity: t.parity, cmp: t.cmp || null, stand: t.stand,
           kind: visible ? t.kind : null,
           value: visible ? t.value : null,
           pos: visible ? t.sort : null,

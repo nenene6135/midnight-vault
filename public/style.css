@@ -399,6 +399,15 @@ input:focus, select:focus { border-color: var(--gold); }
 .link-btn { background: none; border: none; color: var(--muted); font-family: var(--serif); font-size: 13px; text-decoration: underline; cursor: pointer; margin-top: 16px; padding: 4px; }
 .link-btn:hover { color: var(--gold); }
 
+/* ---------- 大頭貼裁切 ---------- */
+#avatar-edit { z-index: 170; }
+.ae-card { width: min(340px, 94vw); padding: 24px; }
+.ae-canvas { display: block; width: 240px; height: 240px; margin: 16px auto 10px; cursor: grab; touch-action: none; border: 1px solid var(--line); }
+.ae-canvas:active { cursor: grabbing; }
+.ae-zoom { display: flex; align-items: center; gap: 10px; color: var(--gold); font-size: 18px; margin-bottom: 6px; }
+.ae-zoom input { flex: 1; accent-color: var(--gold); padding: 0; border: none; background: none; }
+.ae-card .small-note { margin: 4px 0 16px; }
+
 /* ---------- 道具結果視窗 ---------- */
 #gadget-pop { z-index: 130; }
 .gadget-card { animation: fadeIn .25s; padding: 30px 32px; }
@@ -407,9 +416,9 @@ input:focus, select:focus { border-color: var(--gold); }
 .gp-text { font-size: 18px; line-height: 1.7; margin: 8px 0 22px; color: var(--cream); }
 
 /* ---------- 開局公開的牌：破解後保留金框，不變灰 ---------- */
-.tile.cut.first { opacity: 1; filter: none; background: linear-gradient(160deg, #4a3a1e, #2a2012); border-color: var(--gold); color: var(--gold-hi); box-shadow: inset 0 0 0 1px rgba(212,175,106,.45); }
-.tile.cut.first::after { opacity: .55; }
-.tile.cut.first .clue-mark { background: #2a2012; color: var(--gold-hi); border: 1px solid var(--gold); }
+/* 看起來和其他破解的牌一樣灰，只有「首張」標籤和斜線是亮金色 */
+.tile.cut.first { opacity: 1; filter: none; background: linear-gradient(160deg, #5a554d, #4b463f); border-color: #5f584e; color: #2e2922; box-shadow: none; }
+.tile.cut.first::after { background: var(--gold-hi); box-shadow: 0 0 6px rgba(240,215,154,.7); height: 3px; }
 
 /* ---------- 光繞著牌框跑 ---------- */
 @property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -497,7 +506,6 @@ input:focus, select:focus { border-color: var(--gold); }
   .gp-icon { font-size: 40px; }
   .gp-text { font-size: 16px; margin-bottom: 14px; }
   #game .tile.can-cut::before, #game .tile.flash-ok::before { inset: -3px; padding: 3px; }
-  #game .tile.cut.first .clue-mark { background: var(--gold); }
   .stand-head { margin-bottom: 5px; font-size: 13px; gap: 6px; }
   .stand-head .badge { font-size: 10px; padding: 0 5px; }
   .racks { display: flex; flex-direction: column; gap: 4px; }

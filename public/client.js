@@ -9,7 +9,7 @@ const GADGET_INFO = {
   smoke:  { name: '煙霧彈',     icon: '🌫️', desc: '下一次失誤不會增加警戒度。', need: null },
   pick:   { name: '備用撬鎖器', icon: '🧰', desc: '你的「雙指探鎖」可以多用一次。', need: null },
   note:   { name: '便條紙',     icon: '📝', desc: '公開你自己的一張鎖芯作為線索。', need: 'ownTile' },
-  radio:  { name: '無線電',     icon: '📻', desc: '指定下一位行動的隊友。', need: 'player' },
+  thermo: { name: '熱像儀',     icon: '🌡️', desc: '選一張隊友的蓋牌和一個數字，看它比這個數字大、小，還是剛好就是。', need: 'enemyTileGuess' },
 };
 const TIER_NAME = { novice: '新手訓練', inter: '進階訓練', expert: '期末考', vault2: '第二金庫' };
 
@@ -176,33 +176,97 @@ function renderMyAvatar() {
   $('#avatar-tip').textContent = a ? '更換大頭貼' : '加入大頭貼';
   $('#avatar-clear').classList.toggle('hidden', !a);
 }
-// 裁成正方形、縮到 96×96 再上傳（順便去掉照片裡的位置等資訊）
-async function shrinkAvatar(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    const side = Math.min(img.naturalWidth, img.naturalHeight);
-    const c = document.createElement('canvas');
-    c.width = c.height = 96;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#221e1a';
-    ctx.fillRect(0, 0, 96, 96);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 96, 96);
-    return c.toDataURL('image/jpeg', 0.82);
-  } finally { URL.revokeObjectURL(url); }
-}
 $('#avatar-file').onchange = async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  try {
-    localStorage.setItem('mv-avatar', await shrinkAvatar(file));
-    renderMyAvatar();
-    if (state) sendMsg({ type: 'avatar', avatar: myAvatar() });
-  } catch { toast('這張圖片打不開，換一張試試'); }
+  try { openCropper(await loadImage(file)); } catch { toast('這張圖片打不開，換一張試試'); }
+};
+function loadImage(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.src = url;
+  return img.decode().then(() => img).finally(() => URL.revokeObjectURL(url));
+}
+
+// 裁切視窗：拖曳移動、滑桿／滾輪／雙指縮放，圓圈裡的範圍就是大頭貼
+const crop = { img: null, zoom: 1, cx: 0, cy: 0, base: 1, pts: new Map(), pinch: null };
+const CROP_VIEW = 480;  // 畫布內部尺寸（畫面上顯示 240px）
+const CROP_HOLE = 400;  // 圓圈直徑
+function openCropper(img) {
+  crop.img = img;
+  crop.base = CROP_HOLE / Math.min(img.naturalWidth, img.naturalHeight);
+  crop.zoom = 1;
+  crop.cx = img.naturalWidth / 2;
+  crop.cy = img.naturalHeight / 2;
+  $('#ae-zoom').value = 1;
+  $('#avatar-edit').classList.remove('hidden');
+  drawCrop();
+}
+function clampCrop() {
+  const s = crop.base * crop.zoom, half = CROP_HOLE / 2 / s;
+  const { naturalWidth: w, naturalHeight: h } = crop.img;
+  crop.cx = Math.min(Math.max(crop.cx, half), w - half);
+  crop.cy = Math.min(Math.max(crop.cy, half), h - half);
+}
+function paintCrop(ctx, size, area) {
+  const k = size / area, s = crop.base * crop.zoom * k;
+  ctx.fillStyle = '#221e1a';
+  ctx.fillRect(0, 0, size, size);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(crop.img, size / 2 - crop.cx * s, size / 2 - crop.cy * s, crop.img.naturalWidth * s, crop.img.naturalHeight * s);
+}
+function drawCrop() {
+  clampCrop();
+  const ctx = $('#ae-canvas').getContext('2d');
+  paintCrop(ctx, CROP_VIEW, CROP_VIEW);
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,.6)';
+  ctx.beginPath();
+  ctx.rect(0, 0, CROP_VIEW, CROP_VIEW);
+  ctx.arc(CROP_VIEW / 2, CROP_VIEW / 2, CROP_HOLE / 2, 0, Math.PI * 2, true);
+  ctx.fill('evenodd');
+  ctx.strokeStyle = '#d4af6a';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(CROP_VIEW / 2, CROP_VIEW / 2, CROP_HOLE / 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+function setZoom(z) { crop.zoom = Math.min(5, Math.max(1, z)); $('#ae-zoom').value = crop.zoom; drawCrop(); }
+const cv = $('#ae-canvas');
+const cssScale = () => CROP_VIEW / cv.getBoundingClientRect().width;
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); crop.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); crop.pinch = null; });
+cv.addEventListener('pointermove', e => {
+  const p = crop.pts.get(e.pointerId);
+  if (!p) return;
+  if (crop.pts.size === 1) {
+    const s = crop.base * crop.zoom / cssScale();
+    crop.cx -= (e.clientX - p.x) / s;
+    crop.cy -= (e.clientY - p.y) / s;
+  }
+  crop.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (crop.pts.size === 2) {
+    const [a, b] = [...crop.pts.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (crop.pinch) setZoom(crop.zoom * d / crop.pinch);
+    crop.pinch = d;
+  }
+  drawCrop();
+});
+['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, e => { crop.pts.delete(e.pointerId); crop.pinch = null; }));
+cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(crop.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
+$('#ae-zoom').oninput = e => setZoom(Number(e.target.value));
+$('#ae-cancel').onclick = () => { $('#avatar-edit').classList.add('hidden'); crop.img = null; };
+$('#ae-ok').onclick = () => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  paintCrop(c.getContext('2d'), 128, CROP_HOLE);
+  localStorage.setItem('mv-avatar', c.toDataURL('image/jpeg', 0.85));
+  $('#avatar-edit').classList.add('hidden');
+  crop.img = null;
+  renderMyAvatar();
+  if (state) sendMsg({ type: 'avatar', avatar: myAvatar() });
 };
 document.addEventListener('click', e => { if (e.target.closest('[data-avatar-pick]')) $('#avatar-file').click(); });
 $('#avatar-clear').onclick = () => { localStorage.removeItem('mv-avatar'); renderMyAvatar(); };
@@ -569,7 +633,7 @@ function standHTML(id, isMe, myTurn, g) {
     if (setupPick && t.kind === 'core' && !t.cut && !t.clue) pickable = true;
     if (choosing && pd.tileIds.includes(t.id)) pickable = true;
     if (gd) {
-      if (!isMe && !t.cut && (need === 'enemyTile' || need === 'enemyGuess')) pickable = true;
+      if (!isMe && !t.cut && (need === 'enemyTile' || need === 'enemyGuess' || need === 'enemyTileGuess')) pickable = true;
       if (isMe && need === 'ownTile' && !t.cut && t.kind === 'core' && !t.clue) pickable = true;
     } else if (myTurn && !t.cut) {
       if (!isMe && (sel.mode === 'dual' || sel.mode === 'detector')) pickable = true;
@@ -581,7 +645,7 @@ function standHTML(id, isMe, myTurn, g) {
     if (pd && pd.tileIds.includes(t.id)) classes.push('pending');
     const label = t.kind === 'core' ? t.value : t.kind === 'alarm' ? '⚠' : t.kind === 'sensor' ? '◆' : '';
     const clueMark = t.first && t.cut ? '<span class="clue-mark">首張</span>' : t.clue && !t.cut ? `<span class="clue-mark">${t.first ? '首張' : isMe ? '已公開' : '線索'}</span>` : '';
-    const parity = t.parity && !t.cut && (t.kind === null || isMe) ? `<span class="parity">${t.parity === 'odd' ? '奇' : t.parity === 'even' ? '偶' : '特'}</span>` : '';
+    const parity = !t.cut && (t.kind === null || isMe) && (t.parity || t.cmp) ? `<span class="parity">${t.parity ? (t.parity === 'odd' ? '奇' : t.parity === 'even' ? '偶' : '特') : ''}${t.cmp ? `${t.cmp.rel === '>' ? '＞' : '＜'}${t.cmp.n}` : ''}</span>` : '';
     const title = t.first ? `開局公開的第一張牌${t.cut ? '（已破解）' : ''}` : t.kind === 'alarm' ? `警報線（${posLabel(t.pos)}）` : t.kind === 'sensor' ? `感應器（${posLabel(t.pos)}）` : '';
     return `<div class="${classes.join(' ')}" data-id="${t.id}" data-owner="${id}" title="${title}">${label}${clueMark}${parity}</div>`;
   };
@@ -654,7 +718,11 @@ function tileRange(stand, tileId) {
     if (t.kind === 'core') { hi = t.value; break; }
     if (t.kind) { hi = Math.floor(t.pos); break; }
   }
-  return { lo, hi };
+  // 熱像儀：比 n 大 → 至少 n+1（特殊線可能就在 n 後面）；比 n 小 → 最多 n-1
+  let loX = lo, hiX = hi;
+  if (me.cmp && me.cmp.rel === '>' && me.cmp.n >= lo) { lo = me.cmp.n + 1; loX = me.cmp.n; }
+  if (me.cmp && me.cmp.rel === '<' && me.cmp.n <= hi) { hi = me.cmp.n - 1; hiX = me.cmp.n; }
+  return { lo, hi, loX, hiX };
 }
 function rangeHint(g, stand, tileId) {
   const r = tileRange(stand, tileId);
@@ -662,19 +730,20 @@ function rangeHint(g, stand, tileId) {
   let s = `🔍 這張牌應該在 <b>${r.lo}～${r.hi}</b> 之間`;
   if (r.hi - r.lo >= 5) s += '（範圍很大，風險較高）';
   s += '。';
+  if (t.cmp) s += ` 熱像儀：比 <b>${t.cmp.n}</b> ${t.cmp.rel === '>' ? '大' : '小'}。`;
   if (t.parity) s += ` 已知它是<b>${t.parity === 'odd' ? '奇數' : t.parity === 'even' ? '偶數' : '特殊線'}</b>。`;
   const known = visibleSpecial(g);
   // 真的那幾個都已經看到了，其他候選位置就一定是假的
   const allKnown = kind => known.filter(x => x.kind === kind).length >= g.marks[kind + 'Count'];
   const unknown = (m, kind) => !allKnown(kind) && !known.some(x => x.kind === kind && Math.abs(x.pos - m.pos) < 0.01);
-  const alarmsIn = g.marks.alarms.filter(m => m.pos > r.lo && m.pos < r.hi && unknown(m, 'alarm'));
+  const alarmsIn = g.marks.alarms.filter(m => m.pos > r.loX && m.pos < r.hiX && unknown(m, 'alarm'));
   if (alarmsIn.length) s += `<br><span class="red">⚠ 這段範圍內${alarmsIn.some(m => !m.certain) ? '可能' : ''}藏有警報線（${alarmsIn.map(m => posLabel(m.pos)).join('、')}）</span>`;
-  const sensorsIn = g.marks.sensors.filter(m => m.pos > r.lo && m.pos < r.hi && unknown(m, 'sensor'));
+  const sensorsIn = g.marks.sensors.filter(m => m.pos > r.loX && m.pos < r.hiX && unknown(m, 'sensor'));
   if (sensorsIn.length) s += `<br><span class="sensor-c">◆ 這段範圍內${sensorsIn.some(m => !m.certain) ? '可能' : ''}有感應器（${sensorsIn.map(m => posLabel(m.pos)).join('、')}）</span>`;
   // 手機版：濃縮成一行
   const marks = (list, icon, cls) => list.length ? ` <span class="${cls}">${icon}${list.some(m => !m.certain) ? '?' : ''} ${list.map(m => posLabel(m.pos)).join('、')}</span>` : '';
   const parity = t.parity ? `・<b>${t.parity === 'odd' ? '奇數' : t.parity === 'even' ? '偶數' : '特殊線'}</b>` : '';
-  const short = `🔍 應為 <b>${r.lo}～${r.hi}</b>${parity}${alarmsIn.length || sensorsIn.length ? '，可能碰到' : ''}${marks(alarmsIn, '⚠', 'red')}${marks(sensorsIn, '◆', 'sensor-c')}`;
+  const short = `🔍 應為 <b>${r.lo > r.hi ? '特殊線' : `${r.lo}～${r.hi}`}</b>${parity}${alarmsIn.length || sensorsIn.length ? '，可能碰到' : ''}${marks(alarmsIn, '⚠', 'red')}${marks(sensorsIn, '◆', 'sensor-c')}`;
   return { html: `<span class="full">${s}</span><span class="short">${short}</span>`, range: r };
 }
 
@@ -719,6 +788,11 @@ function renderGadgetPanel(box, g) {
     body = `<div class="hint">${sel.targetId ? `已選 <b>${esc(nameOf(sel.targetId))}</b>` : '點選上方任一位<b>隊友</b>的牌來選人'}，再選要問的數字：</div>
       <div class="act-row">${Array.from({ length: 12 }, (_, i) => i + 1).concat(g.marks.sensorCount ? ['S'] : []).map(v => `<button class="btn num-btn ${sel.guess === v ? 'sel' : ''}" data-v="${v}">${v === 'S' ? '◆' : v}</button>`).join('')}</div>`;
     ready = sel.targetId && sel.guess != null;
+  }
+  if (info.need === 'enemyTileGuess') {
+    body = `<div class="hint">${sel.tileIds.length ? `已選 <b>${esc(nameOf(sel.targetId))}</b> 的一張牌` : '先點選上方<b>隊友</b>的一張蓋牌'}，再選要比較的數字：</div>
+      <div class="act-row nums">${Array.from({ length: 12 }, (_, i) => i + 1).map(v => `<button class="btn num-btn ${sel.guess === v ? 'sel' : ''}" data-v="${v}">${v}</button>`).join('')}</div>`;
+    ready = sel.tileIds.length === 1 && sel.guess != null;
   }
   if (info.need === 'player') {
     body = `<div class="hint">選擇下一位要行動的隊友：</div><div class="act-row">${state.players.filter(p => p.id !== me).map(p => `<button class="btn pl-btn ${sel.targetId === p.id ? 'num-sel' : ''}" data-p="${p.id}">${esc(p.name)}</button>`).join('')}</div>`;
