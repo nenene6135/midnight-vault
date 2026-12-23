@@ -112,14 +112,19 @@ function handle(msg) {
 const mqMobile = matchMedia('(max-width: 860px), (max-height: 500px) and (orientation: landscape)');
 const mqLand = matchMedia('(max-height: 500px) and (orientation: landscape)');
 const SIDE_W = 300; // 手機橫放時右側操作區寬度，要和 style.css 一致
-// 手機上把一個牌架排成一整排；真的太擠（每張不到 17px）才平均分成兩排
-function layoutRow(n, isMe, standCount) {
-  let avail = innerWidth - 34;
+// 手牌永遠是一整排，由左到右直接看完，不換行：張數越多牌越窄，字跟著縮
+function rowStyle(n, isMe, standCount) {
+  const phone = mqMobile.matches;
+  let avail = phone ? innerWidth - 22 : innerWidth - 300 - 92;
   if (mqLand.matches) avail = isMe ? (standCount > 1 ? avail / 2 - 8 : avail) : avail - SIDE_W - 10;
-  const rows = avail / n < 17 ? 2 : 1;
-  const per = Math.ceil(n / rows);
-  const w = Math.min(44, avail / per - 2);
-  return { per, fs: Math.max(11, Math.min(isMe ? 24 : 20, w * 0.72)).toFixed(1) };
+  const slot = avail / n;
+  const gap = slot < 24 ? 1 : phone || slot < 36 ? 2 : 6;
+  const w = Math.min(phone ? 44 : isMe ? 54 : 46, slot - gap);
+  const cap = phone ? (isMe ? 24 : 20) : isMe ? 30 : 25;
+  const fs = Math.min(cap, Math.max(14, w * 0.62));
+  // 兩位數太寬時壓成窄體
+  const sx = Math.min(1, (w - 3) / (fs * 1.2));
+  return { tight: w < 22, css: `--n:${n};--gap:${gap}px;--fs:${fs.toFixed(1)}px;--sx:${sx.toFixed(3)}` };
 }
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (state && state.game) render(); } });
@@ -673,7 +678,7 @@ function standHTML(id, isMe, myTurn, g) {
     if (pickable) classes.push('pickable');
     if (sel.tileIds.includes(t.id) || sel.ownTileId === t.id || (need === 'enemyGuess' && sel.targetId === id && !isMe)) classes.push('selected');
     if (pd && pd.tileIds.includes(t.id)) classes.push('pending');
-    const label = t.kind === 'core' ? t.value : t.kind === 'alarm' ? ALARM_ICO : t.kind === 'sensor' ? SENSOR_ICO : '';
+    const label = t.kind === 'core' ? (t.value > 9 ? `<span class="two">${t.value}</span>` : t.value) : t.kind === 'alarm' ? ALARM_ICO : t.kind === 'sensor' ? SENSOR_ICO : '';
     const clueMark = t.first && t.cut ? '<span class="clue-mark">首張</span>' : t.clue && !t.cut ? `<span class="clue-mark">${t.first ? '首張' : isMe ? '已公開' : '線索'}</span>` : '';
     const parity = !t.cut && (t.kind === null || isMe) && (t.parity || t.cmp) ? `<span class="parity">${t.parity ? (t.parity === 'odd' ? '奇' : t.parity === 'even' ? '偶' : '特') : ''}${t.cmp ? `${t.cmp.rel === '>' ? '＞' : '＜'}${t.cmp.n}` : ''}</span>` : '';
     const title = t.first ? `開局公開的第一張牌${t.cut ? '（已破解）' : ''}` : t.kind === 'alarm' ? `警報線（${posLabel(t.pos)}）` : t.kind === 'sensor' ? `感應器（${posLabel(t.pos)}）` : '';
@@ -681,10 +686,8 @@ function standHTML(id, isMe, myTurn, g) {
   };
   const count = stand.standCount || 1;
   const tileRows = ts => {
-    const { per, fs } = mqMobile.matches ? layoutRow(ts.length, isMe, count) : { per: ts.length, fs: 24 };
-    let out = '';
-    for (let i = 0; i < ts.length; i += per) out += `${i ? '<div class="stand-label">↳ 接續上排</div>' : ''}<div class="tiles" style="--n:${per};--fs:${fs}px">${ts.slice(i, i + per).map(tileHTML).join('')}</div>`;
-    return out;
+    const row = rowStyle(ts.length, isMe, count);
+    return `<div class="tiles ${row.tight ? 'tight' : ''}" style="${row.css}">${ts.map(tileHTML).join('')}</div>`;
   };
   let rows = '';
   for (let k = 0; k < count; k++) {
@@ -851,7 +854,7 @@ function renderActions(myStand, myTurn, g) {
     const t = sel.tileIds.length ? myStand.tiles.find(t => t.id === sel.tileIds[0]) : null;
     box.innerHTML = `<div class="act-block">
       <div class="act-title">開局：放線索 <small>還要公開 ${need} 張自己的鎖芯</small></div>
-      <div class="hint">${t ? `你選了 <b>${t.value}</b>。公開後所有人都會看到這張是 ${t.value}，幫助大家推理它左右兩邊的牌。` : '點選下方<b>你自己</b>的一張一般鎖芯。建議選你有好幾張的數字，或位置在中間的牌。'}</div>
+      <div class="hint">${t ? `你選了 <b>${t.value}</b>。公開後所有人都會看到這張是 ${t.value}，幫助大家推理它左右兩邊的牌。` : '點選<b>你自己</b>的一張一般鎖芯。建議選你有好幾張的數字，或位置在中間的牌。'}</div>
       <div class="act-row"><button class="btn" id="btn-clue" ${t ? '' : 'disabled'}>公開為線索</button></div>
     </div>`;
     $('#btn-clue').onclick = () => { sendMsg({ type: 'setupClue', tileId: sel.tileIds[0] }); sel = freshSel(); };
