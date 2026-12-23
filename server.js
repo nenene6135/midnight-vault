@@ -32,7 +32,7 @@ const COPIES = 4;
 // 大頭貼：前端先縮成 96×96，這裡只收小張的圖片資料
 const AVATAR_RE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
 const AVATAR_MAX = 24000;
-const cleanAvatar = v => (typeof v === 'string' && v.length <= AVATAR_MAX && AVATAR_RE.test(v) ? v : null);
+const cleanAvatar = v => (typeof v === 'string' && (/^animal:[0-9]$/.test(v) || (v.length <= AVATAR_MAX && AVATAR_RE.test(v))) ? v : null);
 const CHOICE_TIMEOUT = 30000;
 
 // 道具（原創）：剪掉對應數字的鎖芯後解鎖，各用一次

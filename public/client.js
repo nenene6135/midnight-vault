@@ -119,7 +119,7 @@ function layoutRow(n, isMe, standCount) {
   const rows = avail / n < 17 ? 2 : 1;
   const per = Math.ceil(n / rows);
   const w = Math.min(44, avail / per - 2);
-  return { per, fs: Math.max(11, Math.min(isMe ? 24 : 20, w * 0.82)).toFixed(1) };
+  return { per, fs: Math.max(11, Math.min(isMe ? 24 : 20, w * 0.72)).toFixed(1) };
 }
 let lastW = innerWidth;
 addEventListener('resize', () => { if (innerWidth !== lastW) { lastW = innerWidth; if (state && state.game) render(); } });
@@ -164,17 +164,39 @@ $('#code').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-joi
 
 // ---------- 大頭貼 ----------
 let avatars = {};
-const myAvatar = () => localStorage.getItem('mv-avatar') || null;
 const AVATAR_OK = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
-function avatarHTML(p) {
+// 選擇存成 mv-look：0～9 是動物，photo 是自己的照片（照片另外存在 mv-avatar）
+const myPhoto = () => { const a = localStorage.getItem('mv-avatar'); return a && AVATAR_OK.test(a) ? a : null; };
+function myLook() {
+  const v = localStorage.getItem('mv-look');
+  if (myPhoto() && (v === 'photo' || v === null)) return 'photo';
+  if (/^\d$/.test(v || '')) return v;
+  const r = String(Math.floor(Math.random() * LOOKS.length));
+  localStorage.setItem('mv-look', r);
+  return r;
+}
+const myAvatar = () => myLook() === 'photo' ? myPhoto() : 'animal:' + myLook();
+const faceHTML = (src, mood, big) => AVATAR_OK.test(src) ? `<span class="avatar photo"><img src="${src}" alt=""></span>` : `<span class="avatar">${animal(Number(src.slice(7)), mood, big)}</span>`;
+function avatarHTML(p, mood = 'ok') {
   const src = avatars[p.id];
-  return src && AVATAR_OK.test(src) ? `<span class="avatar"><img src="${src}" alt=""></span>` : `<span class="avatar">${esc([...p.name][0] || '?')}</span>`;
+  if (src && (AVATAR_OK.test(src) || /^animal:\d$/.test(src))) return faceHTML(src, mood);
+  return faceHTML('animal:' + [...p.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % LOOKS.length, mood); // 沒有選過的人固定分到一隻
 }
 function renderMyAvatar() {
-  const a = myAvatar();
-  $('#avatar-preview').innerHTML = a && AVATAR_OK.test(a) ? `<img src="${a}" alt="">` : '＋';
-  $('#avatar-tip').textContent = a ? '更換大頭貼' : '加入大頭貼';
-  $('#avatar-clear').classList.toggle('hidden', !a);
+  const look = myLook(), photo = myPhoto();
+  document.querySelectorAll('[data-looks]').forEach(box => {
+    box.innerHTML = LOOKS.map((L, i) => `<button type="button" data-look="${i}" class="${look === String(i) ? 'on' : ''}" aria-pressed="${look === String(i)}" aria-label="${L.name}">${faceHTML('animal:' + i)}</button>`).join('')
+      + (photo ? `<button type="button" data-look="photo" class="${look === 'photo' ? 'on' : ''}" aria-pressed="${look === 'photo'}" aria-label="我的照片">${faceHTML(photo)}</button>` : '');
+  });
+  document.querySelectorAll('[data-photo]').forEach(b => { b.textContent = photo ? '換一張照片' : '使用自己的照片'; });
+  // 封面：自己站在金庫前面，另外四隻在旁邊
+  const pals = LOOKS.map((_, i) => i).filter(i => String(i) !== look).sort((a, b) => (a * 7 + 4) % 10 - (b * 7 + 4) % 10).slice(0, 4);
+  $('#party').innerHTML = pals.map(i => `<div class="pal">${animal(i, 'ok', true)}</div>`).join('') + `<div class="p-safe">${SAFE}</div><div class="p-me">${look === 'photo' ? `<img class="me-photo" src="${photo}" alt="">` : animal(Number(look), 'ok', true)}</div>`;
+}
+function chooseLook(v) {
+  localStorage.setItem('mv-look', v);
+  renderMyAvatar();
+  if (state) sendMsg({ type: 'avatar', avatar: myAvatar() });
 }
 $('#avatar-file').onchange = async e => {
   const file = e.target.files[0];
@@ -211,7 +233,7 @@ function clampCrop() {
 }
 function paintCrop(ctx, size, area) {
   const k = size / area, s = crop.base * crop.zoom * k;
-  ctx.fillStyle = '#221e1a';
+  ctx.fillStyle = '#fdf9ee';
   ctx.fillRect(0, 0, size, size);
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(crop.img, size / 2 - crop.cx * s, size / 2 - crop.cy * s, crop.img.naturalWidth * s, crop.img.naturalHeight * s);
@@ -221,13 +243,13 @@ function drawCrop() {
   const ctx = $('#ae-canvas').getContext('2d');
   paintCrop(ctx, CROP_VIEW, CROP_VIEW);
   ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,.6)';
+  ctx.fillStyle = 'rgba(253,249,238,.72)';
   ctx.beginPath();
   ctx.rect(0, 0, CROP_VIEW, CROP_VIEW);
   ctx.arc(CROP_VIEW / 2, CROP_VIEW / 2, CROP_HOLE / 2, 0, Math.PI * 2, true);
   ctx.fill('evenodd');
-  ctx.strokeStyle = '#d4af6a';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#2b2422';
+  ctx.lineWidth = 6;
   ctx.beginPath();
   ctx.arc(CROP_VIEW / 2, CROP_VIEW / 2, CROP_HOLE / 2, 0, Math.PI * 2);
   ctx.stroke();
@@ -264,12 +286,19 @@ $('#ae-ok').onclick = () => {
   paintCrop(c.getContext('2d'), 128, CROP_HOLE);
   localStorage.setItem('mv-avatar', c.toDataURL('image/jpeg', 0.85));
   $('#avatar-edit').classList.add('hidden');
+  $('#look').classList.add('hidden');
   crop.img = null;
-  renderMyAvatar();
-  if (state) sendMsg({ type: 'avatar', avatar: myAvatar() });
+  chooseLook('photo');
 };
-document.addEventListener('click', e => { if (e.target.closest('[data-avatar-pick]')) $('#avatar-file').click(); });
-$('#avatar-clear').onclick = () => { localStorage.removeItem('mv-avatar'); renderMyAvatar(); };
+document.addEventListener('click', e => {
+  const look = e.target.closest('[data-look]');
+  if (look) { chooseLook(look.dataset.look); $('#look').classList.add('hidden'); }
+  else if (e.target.closest('[data-photo]')) $('#avatar-file').click();
+  else if (e.target.closest('[data-avatar-pick]')) $('#look').classList.remove('hidden');
+});
+$('#look-close').onclick = () => $('#look').classList.add('hidden');
+$('#look').addEventListener('click', e => { if (e.target.id === 'look') $('#look').classList.add('hidden'); });
+document.querySelectorAll('[data-ico]').forEach(el => { el.innerHTML = el.dataset.ico === 'alarm' ? ALARM_ICO : SENSOR_ICO; });
 renderMyAvatar();
 
 // ---------- 進度代碼視窗 ----------
@@ -321,7 +350,7 @@ function nextGadgetPop() {
   if (!ev) return;
   const info = GADGET_INFO[ev.key];
   const p = state.players.find(p => p.id === ev.playerId);
-  $('#gp-icon').textContent = info.icon;
+  $('#gp-icon').innerHTML = GADGET_ART[ev.key];
   $('#gp-title').textContent = info.name;
   $('#gp-who').innerHTML = p ? `${avatarHTML(p)}<span>${ev.playerId === state.you ? '你' : esc(p.name)} 使用了道具</span>` : '';
   $('#gp-text').textContent = ev.text.replace(/^\S+ /, '');
@@ -511,6 +540,7 @@ function renderGame() {
   if (ended) {
     const isHost = state.hostId === me;
     const hasNext = g.orig && g.phase === 'won' && state.missions.some(m => m.id === g.settings.mission + 1);
+    $('#end-cast').innerHTML = state.players.map(p => avatarHTML(p, g.phase === 'won' ? 'win' : 'ko')).join('');
     $('#end-title').textContent = g.phase === 'won' ? (g.orig ? '任務成功' : '金庫已開啟') : '行動失敗';
     $('#end-title').className = 'end-title ' + (g.phase === 'won' ? 'win' : 'lose');
     $('#end-sub').textContent = g.log.filter(l => /🎉|🚨|🚔/.test(l)).pop() || g.log[g.log.length - 1] || '';
@@ -568,7 +598,7 @@ function renderBoard(g) {
     // 這種特殊線已經全部破解：剩下的候選位置都是假的，一起變灰
     const allCut = seen.filter(t => t.kind === kind && t.cut).length >= g.marks[kind + 'Count'];
     const isFound = allCut || seen.some(t => t.kind === kind && Math.abs(t.pos - m.pos) < 0.01 && t.cut);
-    const icon = kind === 'alarm' ? '⚠' : '◆';
+    const icon = kind === 'alarm' ? ALARM_ICO : SENSOR_ICO;
     const tip = allCut ? (kind === 'alarm' ? '警報線已全部拆除' : '感應器已全部破解') : kind === 'alarm'
       ? (m.certain ? `警報線在 ${Math.floor(m.pos)} 和 ${Math.floor(m.pos) + 1} 之間` : `可能有警報線在 ${Math.floor(m.pos)} 和 ${Math.floor(m.pos) + 1} 之間（不確定）`)
       : (m.certain ? `感應器緊接在 ${Math.floor(m.pos)} 後面` : `可能有感應器緊接在 ${Math.floor(m.pos)} 後面（不確定）`);
@@ -582,8 +612,8 @@ function renderBoard(g) {
     g.marks.alarms.filter(m => Math.floor(m.pos) === v).forEach(m => { html += markHTML(m, 'alarm'); });
   }
   let legend = '';
-  if (g.marks.alarms.length) legend += `<span><i class="red">⚠</i> 警報線 ${g.marks.alarmCount} 條${g.marks.alarms.some(m => !m.certain) ? `（${g.marks.alarms.length} 個可能位置）` : ''}</span>`;
-  if (g.marks.sensors.length) legend += `<span><i class="sensor-c">◆</i> 感應器 ${g.marks.sensorCount} 個${g.marks.sensors.some(m => !m.certain) ? `（${g.marks.sensors.length} 個可能位置）` : ''}${hidden ? '' : `，剩 ${g.sensorsLeft}`}</span>`;
+  if (g.marks.alarms.length) legend += `<span>${ALARM_ICO} 警報線 ${g.marks.alarmCount} 條${g.marks.alarms.some(m => !m.certain) ? `（${g.marks.alarms.length} 個可能位置）` : ''}</span>`;
+  if (g.marks.sensors.length) legend += `<span>${SENSOR_ICO} 感應器 ${g.marks.sensorCount} 個${g.marks.sensors.some(m => !m.certain) ? `（${g.marks.sensors.length} 個可能位置）` : ''}${hidden ? '' : `，剩 ${g.sensorsLeft}`}</span>`;
   if (hidden) legend += `<span class="red">數字盤故障：剩餘數量不顯示</span>`;
   $('#board').innerHTML = `<div class="board-row">${html}</div>${legend ? `<div class="board-legend">${legend}</div>` : ''}`;
 }
@@ -598,7 +628,7 @@ function renderGadgets(g, myTurn) {
     const short = gd.used ? '已使用' : gd.unlocked ? '可使用' : `${Math.min(gd.need, cutCount(gd.num))}/${gd.need}`;
     const status = gd.used ? '已使用' : gd.unlocked ? (usable ? '點擊使用' : '可使用') : `破解 ${Math.min(gd.need, cutCount(gd.num))}/${gd.need} 個 ${gd.num}`;
     return `<button class="gadget ${gd.used ? 'used' : gd.unlocked ? 'ready' : 'locked'} ${sel.mode === 'gadget' && sel.gadgetId === gd.id ? 'sel' : ''}" data-g="${gd.id}" data-usable="${usable ? 1 : ''}" title="${info.desc}">
-      <span class="g-num">${gd.num}</span><span class="g-icon">${info.icon}</span><span class="g-name">${info.name}</span><span class="g-st"><span class="full">${status}</span><span class="short">${short}</span></span>
+      <span class="g-num">${gd.num}</span><span class="g-icon">${GADGET_ART[gd.key]}</span><span class="g-name">${info.name}</span><span class="g-st"><span class="full">${status}</span><span class="short">${short}</span></span>
     </button>`;
   }).join('');
   box.querySelectorAll('.gadget').forEach(b => b.onclick = () => {
@@ -643,7 +673,7 @@ function standHTML(id, isMe, myTurn, g) {
     if (pickable) classes.push('pickable');
     if (sel.tileIds.includes(t.id) || sel.ownTileId === t.id || (need === 'enemyGuess' && sel.targetId === id && !isMe)) classes.push('selected');
     if (pd && pd.tileIds.includes(t.id)) classes.push('pending');
-    const label = t.kind === 'core' ? t.value : t.kind === 'alarm' ? '⚠' : t.kind === 'sensor' ? '◆' : '';
+    const label = t.kind === 'core' ? t.value : t.kind === 'alarm' ? ALARM_ICO : t.kind === 'sensor' ? SENSOR_ICO : '';
     const clueMark = t.first && t.cut ? '<span class="clue-mark">首張</span>' : t.clue && !t.cut ? `<span class="clue-mark">${t.first ? '首張' : isMe ? '已公開' : '線索'}</span>` : '';
     const parity = !t.cut && (t.kind === null || isMe) && (t.parity || t.cmp) ? `<span class="parity">${t.parity ? (t.parity === 'odd' ? '奇' : t.parity === 'even' ? '偶' : '特') : ''}${t.cmp ? `${t.cmp.rel === '>' ? '＞' : '＜'}${t.cmp.n}` : ''}</span>` : '';
     const title = t.first ? `開局公開的第一張牌${t.cut ? '（已破解）' : ''}` : t.kind === 'alarm' ? `警報線（${posLabel(t.pos)}）` : t.kind === 'sensor' ? `感應器（${posLabel(t.pos)}）` : '';
@@ -772,7 +802,7 @@ function tilePlace(g) {
 function guessButtons(options, range, current) {
   return options.map(v => {
     const unlikely = range && v !== 'S' && (v < range.lo || v > range.hi);
-    return `<button class="btn num-btn ${v === 'S' ? 'sensor-btn' : ''} ${current === v ? 'sel' : ''} ${unlikely ? 'unlikely' : ''}" data-v="${v}" ${unlikely ? `title="根據排列，不太可能是 ${v}"` : ''}>${v === 'S' ? '◆' : v}</button>`;
+    return `<button class="btn num-btn ${v === 'S' ? 'sensor-btn' : ''} ${current === v ? 'sel' : ''} ${unlikely ? 'unlikely' : ''}" data-v="${v}" ${unlikely ? `title="根據排列，不太可能是 ${v}"` : ''}>${v === 'S' ? SENSOR_ICO : v}</button>`;
   }).join('');
 }
 
@@ -786,7 +816,7 @@ function renderGadgetPanel(box, g) {
   if (info.need === 'ownTile') { body = `<div class="hint">${sel.tileIds.length ? '已選好你的一張鎖芯' : '點選下方<b>你自己</b>一張還沒公開的鎖芯。'}</div>`; ready = sel.tileIds.length === 1; }
   if (info.need === 'enemyGuess') {
     body = `<div class="hint">${sel.targetId ? `已選 <b>${esc(nameOf(sel.targetId))}</b>` : '點選上方任一位<b>隊友</b>的牌來選人'}，再選要問的數字：</div>
-      <div class="act-row">${Array.from({ length: 12 }, (_, i) => i + 1).concat(g.marks.sensorCount ? ['S'] : []).map(v => `<button class="btn num-btn ${sel.guess === v ? 'sel' : ''}" data-v="${v}">${v === 'S' ? '◆' : v}</button>`).join('')}</div>`;
+      <div class="act-row">${Array.from({ length: 12 }, (_, i) => i + 1).concat(g.marks.sensorCount ? ['S'] : []).map(v => `<button class="btn num-btn ${sel.guess === v ? 'sel' : ''}" data-v="${v}">${v === 'S' ? SENSOR_ICO : v}</button>`).join('')}</div>`;
     ready = sel.targetId && sel.guess != null;
   }
   if (info.need === 'enemyTileGuess') {
@@ -799,7 +829,7 @@ function renderGadgetPanel(box, g) {
     ready = !!sel.targetId;
   }
   box.innerHTML = `<div class="act-block gadget-block">
-    <div class="act-title">${info.icon} 使用道具：${info.name} <small>${info.desc}（不會花掉回合）</small></div>
+    <div class="act-title">${GADGET_ART[gd.key]} 使用道具：${info.name} <small>${info.desc}（不會花掉回合）</small></div>
     ${body}
     <div class="act-row"><button class="btn" id="btn-gadget" ${ready ? '' : 'disabled'}>使用 ${info.name}</button><button class="btn ghost" id="btn-cancel">取消</button></div>
   </div>`;
@@ -986,7 +1016,7 @@ $('#btn-abort').onclick = () => {
 };
 
 // ---------- 圖解規則 ----------
-$('#help-gadgets').innerHTML = Object.values(GADGET_INFO).map(g => `<div><span>${g.icon} <b>${g.name}</b></span>${g.desc}</div>`).join('');
+$('#help-gadgets').innerHTML = Object.entries(GADGET_INFO).map(([k, g]) => `<div><span>${GADGET_ART[k]} <b>${g.name}</b></span>${g.desc}</div>`).join('');
 let helpPage = 0;
 function openHelp(page = 0) { helpPage = page; $('#help').classList.remove('hidden'); renderHelp(); }
 function renderHelp() {

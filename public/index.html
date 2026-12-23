@@ -5,27 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>午夜金庫 Midnight Vault</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700;900&family=Playfair+Display:ital,wght@0,700;1,700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#fdf9ee">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="grain"></div>
-
 <!-- 首頁 -->
 <section id="home" class="screen">
+  <div class="hero">
+    <h1 aria-label="午夜金庫"><span aria-hidden="true">午</span><span aria-hidden="true">夜</span><span aria-hidden="true">金</span><span aria-hidden="true">庫</span></h1>
+    <p class="lead"><span>一起猜出彼此的牌，別吵醒警報。</span><span>2～5 人連線合作。</span></p>
+    <div id="party" class="party" aria-hidden="true"></div>
+    <div class="hero-tiles" aria-hidden="true"><div class="tile core">3</div><div class="tile core">5</div><div class="tile hidden-face"></div><div class="tile sensor" data-ico="sensor"></div><div class="tile core">8</div><div class="tile alarm" data-ico="alarm"></div></div>
+  </div>
   <div class="title-card">
-    <div class="eyebrow">A Cooperative Heist · 2–5 Thieves</div>
-    <h1>午夜金庫</h1>
-    <div class="subtitle">MIDNIGHT VAULT</div>
-    <div class="rule-line"></div>
-    <button type="button" id="avatar-pick" class="avatar-pick" data-avatar-pick><span id="avatar-preview" class="avatar big"></span><span class="avatar-tip" id="avatar-tip">加入大頭貼</span></button>
-    <button type="button" id="avatar-clear" class="avatar-clear hidden">移除大頭貼</button>
+    <label class="field-label" for="name">代號</label>
+    <input id="name" maxlength="12" placeholder="你的暱稱" autocomplete="off">
+    <span class="field-label">大頭貼</span>
+    <div class="looks" data-looks></div>
+    <button type="button" class="btn small photo-btn" data-photo>使用自己的照片</button>
     <input type="file" id="avatar-file" accept="image/*" hidden>
-    <input id="name" maxlength="12" placeholder="你的代號（暱稱）" autocomplete="off">
     <button id="btn-create" class="btn gold">建立行動（開房間）</button>
-    <div class="or">— 或 —</div>
+    <div class="or">或輸入朋友給的房號</div>
     <div class="join-row">
-      <input id="code" maxlength="4" placeholder="房號" autocomplete="off">
+      <input id="code" maxlength="4" placeholder="房號" aria-label="房號" autocomplete="off">
       <button id="btn-join" class="btn">加入</button>
     </div>
     <button class="btn help-open first-help" data-help>第一次玩？看圖解規則（3 分鐘）</button>
@@ -36,7 +40,7 @@
 <!-- 等待室 -->
 <section id="lobby" class="screen hidden">
   <div class="title-card wide">
-    <div class="eyebrow">作戰會議室</div>
+    <div class="lobby-title">作戰會議室</div>
     <div class="room-code-label">房號</div>
     <div id="room-code" class="room-code">----</div>
     <button id="btn-copy" class="btn small">複製邀請連結</button>
@@ -91,7 +95,7 @@
       <span class="lbl">保全警戒度</span>
       <div id="alert-meter" class="alert-meter"></div>
     </div>
-    <div id="shield" class="shield hidden">🌫️ 煙霧彈生效中</div>
+    <div id="shield" class="shield hidden">煙霧彈生效中</div>
     <div class="hud-quick mobile-only">
       <button class="btn small" id="btn-log">紀錄</button>
       <button class="btn small" id="btn-menu" aria-label="選單">☰</button>
@@ -128,6 +132,7 @@
 
   <div id="end-overlay" class="overlay hidden">
     <div class="end-card">
+      <div id="end-cast" class="end-cast"></div>
       <div id="end-title" class="end-title"></div>
       <div id="end-sub" class="end-sub"></div>
       <div class="end-btns">
@@ -170,7 +175,7 @@
         <div class="help-step">3 / 8 · 特殊線</div>
         <h2>警報線與感應器</h2>
         <p>除了一般鎖芯，牌裡還混著兩種特殊線，<b>它們的位置會標在畫面上方的數字盤上</b>：</p>
-        <div class="demo"><div class="tile core">4</div><div class="tile alarm">⚠</div><div class="tile core">5</div><div class="tile sensor">◆</div><div class="tile core">6</div></div>
+        <div class="demo"><div class="tile core">4</div><div class="tile alarm" data-ico="alarm"></div><div class="tile core">5</div><div class="tile sensor" data-ico="sensor"></div><div class="tile core">6</div></div>
         <p><b class="red">⚠ 警報線</b>（例如標在 4½）：一定排在 4 和 5 之間。<b class="red">誰去「猜」到它，任務立刻失敗。</b></p>
         <p><b class="sensor-c">◆ 感應器</b>（例如標在 5⁺）：排在 5 和 6 之間，所有感應器都算「同一種」，猜的時候選「感應器」，你手上也要有感應器。感應器也要破解完才算勝利。</p>
         <p class="tip">💡 困難模式下，數字盤只標示「可能的位置」（例如 3 個位置裡只有 2 條是真的），要更小心。</p>
@@ -249,6 +254,16 @@
   </div>
 </div>
 
+<!-- 更換大頭貼 -->
+<div id="look" class="overlay hidden">
+  <div class="end-card look-card">
+    <button class="help-x" id="look-close" aria-label="關閉">×</button>
+    <div class="confirm-title">選一隻怪盜</div>
+    <div class="looks" data-looks></div>
+    <button type="button" class="btn" data-photo>使用自己的照片</button>
+  </div>
+</div>
+
 <!-- 大頭貼裁切 -->
 <div id="avatar-edit" class="overlay hidden">
   <div class="end-card ae-card">
@@ -306,6 +321,7 @@
 </div>
 
 <div id="toast" class="toast"></div>
+<script src="art.js"></script>
 <script src="client.js"></script>
 </body>
 </html>
