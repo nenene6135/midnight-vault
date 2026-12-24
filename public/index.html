@@ -36,6 +36,7 @@
     <p class="muted small-note rejoin-note">斷線了？輸入同樣的名字和房號，就能回到原本的座位。</p>
     <button class="btn help-open first-help" data-help>第一次玩？看圖解規則（3 分鐘）</button>
     <button type="button" class="link-btn" data-progress>任務進度代碼（換裝置接著玩）</button>
+    <button type="button" class="link-btn" data-sound>音樂音量</button>
   </div>
 </section>
 
@@ -85,6 +86,7 @@
     <button id="btn-start" class="btn gold">開始行動</button>
     <div id="wait-host" class="muted">等待房主開始…</div>
     <button class="btn small help-open" data-help>趁等待時看一下規則</button>
+    <button type="button" class="btn small" data-sound>音樂音量</button>
     <button id="btn-leave" class="btn small ghost">離開房間</button>
   </div>
 </section>
@@ -107,6 +109,7 @@
       <button class="btn small host-only ghost" id="btn-abort" title="結束這局，回到會議室改設定">回會議室</button>
       <button class="btn small" id="btn-tour">導覽</button>
       <button class="btn small" data-help>規則</button>
+      <button type="button" class="btn small" data-sound>音樂</button>
     </div>
   </header>
 
@@ -310,6 +313,19 @@
   </div>
 </div>
 
+<!-- 音樂音量 -->
+<div id="sound" class="overlay hidden">
+  <div class="end-card sound-card" role="dialog" aria-modal="true" aria-labelledby="sound-title">
+    <div class="confirm-title" id="sound-title">音樂音量</div>
+    <div class="vol-row"><input type="range" id="vol-bgm" min="0" max="100" step="5" aria-label="背景音樂音量"><output id="out-bgm" for="vol-bgm"></output></div>
+    <div class="muted small-note">拉到最左邊就是關掉。只影響你自己的裝置。</div>
+    <div class="confirm-btns">
+      <button type="button" class="btn" id="bgm-toggle"></button>
+      <button type="button" class="btn gold-sm" id="sound-ok">完成</button>
+    </div>
+  </div>
+</div>
+
 <!-- 確認視窗 -->
 <div id="confirm" class="overlay hidden">
   <div class="end-card confirm-card">
@@ -324,6 +340,7 @@
 
 <div id="toast" class="toast"></div>
 <script src="art.js"></script>
+<script src="bgm.js"></script>
 <script src="client.js"></script>
 </body>
 </html>

@@ -362,6 +362,35 @@ $('#pg-apply').onclick = () => {
 };
 $('#pg-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('#pg-apply').click(); });
 
+// ---------- 背景音樂 ----------
+let bgmVol = 60, bgmBack = 60; // 0～100；bgmBack 是關掉前的音量
+{
+  const v = localStorage.getItem('mv-bgm');
+  if (v !== null && v >= 0 && v <= 100) bgmVol = Number(v);
+  if (bgmVol) bgmBack = bgmVol;
+}
+function setBgm(v) {
+  bgmVol = v;
+  if (v) bgmBack = v;
+  localStorage.setItem('mv-bgm', v);
+  BGM.volume(v / 100);
+  BGM.unlock();
+  renderSound();
+}
+function renderSound() {
+  $('#vol-bgm').value = bgmVol;
+  $('#out-bgm').textContent = bgmVol ? bgmVol + '%' : '關';
+  $('#bgm-toggle').textContent = bgmVol ? '關掉音樂' : '打開音樂';
+}
+BGM.volume(bgmVol / 100);
+renderSound();
+['pointerup', 'keydown'].forEach(t => addEventListener(t, BGM.unlock));
+$('#vol-bgm').oninput = e => setBgm(Number(e.target.value));
+$('#bgm-toggle').onclick = () => setBgm(bgmVol ? 0 : bgmBack);
+document.querySelectorAll('[data-sound]').forEach(b => b.onclick = () => $('#sound').classList.remove('hidden'));
+$('#sound-ok').onclick = () => $('#sound').classList.add('hidden');
+$('#sound').onclick = e => { if (e.target.id === 'sound') $('#sound').classList.add('hidden'); };
+
 // ---------- 道具結果視窗 ----------
 let gadgetSeen = null; // { round, n }：這一局已經看過幾則
 let gadgetQueue = [];
@@ -1069,6 +1098,7 @@ $('#help-next').onclick = () => {
   if (helpPage < n - 1) { helpPage++; renderHelp(); } else $('#help').classList.add('hidden');
 };
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') $('#sound').classList.add('hidden');
   if ($('#help').classList.contains('hidden')) return;
   if (e.key === 'Escape') $('#help').classList.add('hidden');
   if (e.key === 'ArrowRight') $('#help-next').click();
