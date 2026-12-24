@@ -111,8 +111,9 @@ function handle(msg) {
   if (msg.type === 'resumeFailed' || msg.type === 'left') { store.clear(); state = null; show('home'); if (msg.type === 'resumeFailed') toast(msg.gone ? '這個房間已經結束了' : '這個座位已經換到別的裝置，或已經空出來了'); return; }
   if (msg.type === 'error') { toast(msg.text); return; }
   if (msg.type === 'state') {
-    const prev = state && state.game;
+    const before = state, prev = state && state.game;
     state = msg;
+    playSounds(before);
     const g = state.game;
     const pendingChanged = JSON.stringify(g && g.pending) !== JSON.stringify(prev && prev.pending);
     if (!g || !prev || g.phase !== prev.phase || g.turnId !== prev.turnId || g.round !== prev.round || (pendingChanged && sel.mode !== 'gadget')) {
@@ -362,31 +363,27 @@ $('#pg-apply').onclick = () => {
 };
 $('#pg-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('#pg-apply').click(); });
 
-// ---------- 背景音樂 ----------
-let bgmVol = 60, bgmBack = 60; // 0～100；bgmBack 是關掉前的音量
-{
-  const v = localStorage.getItem('mv-bgm');
-  if (v !== null && v >= 0 && v <= 100) bgmVol = Number(v);
-  if (bgmVol) bgmBack = bgmVol;
+// ---------- 聲音 ----------
+// 0～100。存檔 game-vols 和《笨蛋魔法師》共用，在桌遊櫃裡調一次，兩款都一樣
+const vols = { bgm: 60, sfx: 100 };
+try {
+  const old = localStorage.getItem('mv-bgm'), v = JSON.parse(localStorage.getItem('game-vols')) || (old === null ? {} : { bgm: Number(old) });
+  for (const k in vols) if (v[k] >= 0 && v[k] <= 100) vols[k] = v[k];
+} catch { /* 用預設值 */ }
+function setVols() { BGM.volume(vols.bgm / 100); SFX.volume(vols.sfx / 100); }
+const showVol = k => { $('#vol-' + k).value = vols[k]; $('#out-' + k).textContent = vols[k] ? vols[k] + '%' : '關'; };
+setVols();
+for (const k in vols) {
+  showVol(k);
+  $('#vol-' + k).oninput = e => { vols[k] = Number(e.target.value); localStorage.setItem('game-vols', JSON.stringify(vols)); setVols(); showVol(k); BGM.unlock(); };
 }
-function setBgm(v) {
-  bgmVol = v;
-  if (v) bgmBack = v;
-  localStorage.setItem('mv-bgm', v);
-  BGM.volume(v / 100);
-  BGM.unlock();
-  renderSound();
+$('#vol-sfx').onchange = () => SFX.play('turn');
+['pointerup', 'keydown'].forEach(t => addEventListener(t, () => { SFX.unlock(); BGM.unlock(); }));
+function playSounds(prevState) {
+  const list = SFX.plan(prevState && prevState.game, state.game, state.you, !!prevState && !prevState.game);
+  if (list.length) BGM.duck(['win', 'lose'].includes(list[list.length - 1][0]) ? 4 : 1.6);
+  list.forEach(x => SFX.play(...x));
 }
-function renderSound() {
-  $('#vol-bgm').value = bgmVol;
-  $('#out-bgm').textContent = bgmVol ? bgmVol + '%' : '關';
-  $('#bgm-toggle').textContent = bgmVol ? '關掉音樂' : '打開音樂';
-}
-BGM.volume(bgmVol / 100);
-renderSound();
-['pointerup', 'keydown'].forEach(t => addEventListener(t, BGM.unlock));
-$('#vol-bgm').oninput = e => setBgm(Number(e.target.value));
-$('#bgm-toggle').onclick = () => setBgm(bgmVol ? 0 : bgmBack);
 document.querySelectorAll('[data-sound]').forEach(b => b.onclick = () => $('#sound').classList.remove('hidden'));
 $('#sound-ok').onclick = () => $('#sound').classList.add('hidden');
 $('#sound').onclick = e => { if (e.target.id === 'sound') $('#sound').classList.add('hidden'); };
@@ -646,7 +643,14 @@ function renderBanner() {
   banner.innerHTML = text;
   banner.classList.toggle('mine', mine);
 }
-setInterval(() => { if (deadline) renderBanner(); }, 500);
+let tickSec = 0;
+setInterval(() => {
+  if (!deadline) return;
+  renderBanner();
+  const sec = Math.ceil((deadline - Date.now()) / 1000);
+  if (sec !== tickSec && sec > 0 && sec <= 10) SFX.play('tick');
+  tickSec = sec;
+}, 500);
 
 function visibleSpecial(g) {
   const found = [];
@@ -768,6 +772,7 @@ function standHTML(id, isMe, myTurn, g) {
 
 function onTileClick(ownerId, tileId) {
   const g = state.game;
+  SFX.play('pick');
   if (g.phase === 'setup' || (g.pending && g.pending.targetId === state.you)) {
     sel.tileIds = sel.tileIds[0] === tileId ? [] : [tileId];
     return render();

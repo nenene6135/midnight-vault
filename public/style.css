@@ -420,6 +420,7 @@ input:focus, select:focus { border-color: var(--ink); }
 #sound { z-index: 156; }
 .sound-card { max-width: 400px; }
 .vol-row { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; }
+.vol-row label { width: 4.5em; text-align: left; font-weight: 700; }
 .vol-row input { flex: 1; min-width: 0; height: 36px; accent-color: var(--ink); padding: 0; border: none; background: none; }
 .vol-row output { width: 3.2em; text-align: right; font-weight: 900; font-size: 18px; }
 #gadget-pop { z-index: 130; }

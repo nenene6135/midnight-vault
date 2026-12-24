@@ -2,7 +2,7 @@
 const BGM = (() => {
   const BEAT = 60 / 108, BAR = 4 * BEAT;   // 四拍子，每小節 8 個八分音符
   const SWING = 0.62;                      // 後半拍稍微晚一點，才有搖擺感
-  const LOUD = 1.35;
+  const LOUD = 0.91;
   const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const hz = n => { const m = n.match(/^([A-G])([#b]?)(\d)$/); return 440 * 2 ** ((SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12 * (+m[3] + 1) - 69) / 12); };
   const when = e => (Math.floor(e / 2) + (e % 2 ? SWING : 0)) * BEAT; // 第 e 個八分音符的時間
@@ -88,6 +88,8 @@ const BGM = (() => {
       } catch { /* 沒有音樂也能玩 */ }
     },
     volume(v) { vol = v; if (master) master.gain.setTargetAtTime(v ** 2, ac.currentTime, 0.03); sync(); },
+    // 有音效時先讓開，才聽得清楚
+    duck(sec) { if (!ac || !vol) return; const g = master.gain, t = ac.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(vol ** 2 * 0.3, t, 0.08); g.setTargetAtTime(vol ** 2, t + sec, 0.4); },
     // 測試用
     state: () => ({ state: ac && ac.state, playing: !!timer, bar: at, gain: master && master.gain.value }),
     check: () => bars.map((b, i) => [i, b.notes.reduce((s, x) => s + x[1], 0)]).filter(x => x[1] !== 8),
