@@ -26,7 +26,9 @@ function freshSel(mode = 'dual') { return { mode, targetId: null, tileIds: [], g
 const store = {
   get() { try { return JSON.parse(sessionStorage.getItem('mv-session')); } catch { return null; } },
   set(v) { sessionStorage.setItem('mv-session', JSON.stringify(v)); },
-  clear() { sessionStorage.removeItem('mv-session'); },
+  clear() { const s = this.get(), l = this.last(); if (s && l && l.token === s.token) localStorage.removeItem('mv-last'); sessionStorage.removeItem('mv-session'); },
+  // 分頁關掉後還記得上一個房間，首頁會出現「回到房間」
+  last() { try { return JSON.parse(localStorage.getItem('mv-last')); } catch { return null; } },
 };
 
 // ---------- 任務進度（存在這台電腦） ----------
@@ -64,6 +66,8 @@ function readProgressCode(text) {
 }
 
 function connect(onOpen) {
+  clearTimeout(reconnectTimer);
+  if (ws) { ws.onclose = null; ws.onmessage = null; try { ws.close(); } catch {} }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}`);
   ws.onopen = () => {
@@ -80,6 +84,17 @@ function connect(onOpen) {
     }
   };
 }
+// 手機切回來時立刻確認連線：已經斷了就馬上重連，沒回應也重連
+let pongTimer = null;
+function checkLink() {
+  if (document.hidden || !store.get() || !ws || ws.readyState === 0) return;
+  if (ws.readyState !== 1) return connect();
+  ws.send('{"type":"ping"}');
+  clearTimeout(pongTimer);
+  pongTimer = setTimeout(() => { if (store.get()) { toast('連線中斷，重新連線中…'); connect(); } }, 4000);
+}
+document.addEventListener('visibilitychange', checkLink);
+addEventListener('online', checkLink);
 function sendMsg(obj) {
   if (ws && ws.readyState === 0) { ws.addEventListener('open', () => ws.send(JSON.stringify(obj)), { once: true }); return; }
   if (!ws || ws.readyState !== 1) { connect(() => ws.send(JSON.stringify(obj))); return; }
@@ -87,10 +102,13 @@ function sendMsg(obj) {
 }
 
 function handle(msg) {
-  if (msg.type === 'joined') { store.set({ code: msg.code, token: msg.token }); return; }
+  clearTimeout(pongTimer);
+  if (msg.type === 'pong') return;
+  if (msg.type === 'joined') { const s = { code: msg.code, token: msg.token }; store.set(s); localStorage.setItem('mv-last', JSON.stringify(s)); return; }
+  if (msg.type === 'replaced') { sessionStorage.removeItem('mv-session'); state = null; show('home'); toast('你的座位已經在另一個視窗或裝置開啟'); return; }
   if (msg.type === 'avatars') { avatars = msg.map || {}; if (state) render(); return; }
   if (msg.type === 'kicked') { store.clear(); state = null; show('home'); toast('你已被房主移出房間'); return; }
-  if (msg.type === 'resumeFailed' || msg.type === 'left') { store.clear(); state = null; show('home'); return; }
+  if (msg.type === 'resumeFailed' || msg.type === 'left') { store.clear(); state = null; show('home'); if (msg.type === 'resumeFailed') toast(msg.gone ? '這個房間已經結束了' : '這個座位已經換到別的裝置，或已經空出來了'); return; }
   if (msg.type === 'error') { toast(msg.text); return; }
   if (msg.type === 'state') {
     const prev = state && state.game;
@@ -104,6 +122,9 @@ function handle(msg) {
     queueGadgetPops(g);
     deadline = g && g.timeLeft != null ? Date.now() + g.timeLeft : null;
     if (g && g.orig && g.phase === 'won') progress.add(g.settings.mission);
+    // 把名字和憑證記在一起，同一台電腦開兩個分頁也不會對錯人
+    const meNow = state.players.find(p => p.id === state.you), last = store.last(), cur = store.get();
+    if (meNow && last && cur && last.token === cur.token && last.name !== meNow.name) localStorage.setItem('mv-last', JSON.stringify({ ...last, name: meNow.name }));
     render();
   }
 }
@@ -136,7 +157,10 @@ $('#ticker').onclick = openLog;
 $('#log-close').onclick = () => $('#game').classList.remove('log-open');
 $('#game-settings').onclick = () => $('#game-settings').classList.toggle('open');
 
-function show(id) { ['home', 'lobby', 'game'].forEach(s => $('#' + s).classList.toggle('hidden', s !== id)); }
+function show(id) {
+  if (id === 'home') { const l = store.last(); $('#btn-back').classList.toggle('hidden', !l); if (l) $('#btn-back').textContent = `回到房間 ${l.code}`; }
+  ['home', 'lobby', 'game'].forEach(s => $('#' + s).classList.toggle('hidden', s !== id));
+}
 
 let toastTimer;
 function toast(text) {
@@ -144,7 +168,7 @@ function toast(text) {
   t.textContent = text;
   t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+  toastTimer = setTimeout(() => t.classList.remove('show'), Math.max(2800, text.length * 130));
 }
 
 // ---------- 首頁 ----------
@@ -163,8 +187,10 @@ $('#btn-join').onclick = () => {
   const name = getName(); if (!name) return;
   const code = $('#code').value.trim().toUpperCase();
   if (code.length !== 4) return toast('請輸入 4 碼房號');
-  sendMsg({ type: 'join', name, code, avatar: myAvatar() });
+  const last = store.last();
+  sendMsg({ type: 'join', name, code, avatar: myAvatar(), token: last && last.code === code && last.name === name ? last.token : undefined });
 };
+$('#btn-back').onclick = () => { const l = store.last(); if (!l) return; store.set(l); sendMsg({ type: 'resume', code: l.code, token: l.token }); };
 $('#code').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-join').click(); });
 
 // ---------- 大頭貼 ----------
@@ -571,6 +597,8 @@ function renderBanner() {
   let text = '', mine = false;
   if (g.phase === 'setup') {
     text = need > 0 ? `佈置線索：點選你的鎖芯公開給隊友（還要 ${need} 張）` : '等待其他人佈置線索…';
+    const off = state.players.filter(p => !p.connected && (g.setupCount[p.id] || 0) < g.clues).map(p => esc(p.name));
+    if (need <= 0 && off.length) text = `${off.join('、')} 斷線了，用同樣的名字和房號 ${state.code} 就能回來`;
     mine = need > 0;
   } else if (g.phase === 'play') {
     if (g.pending) {
@@ -578,7 +606,8 @@ function renderBanner() {
       text = mine ? `${nameOf(g.pending.actorId)} 對你使用了雙指探鎖，請做選擇` : `等待 ${nameOf(g.pending.targetId)} 做選擇…`;
     } else {
       mine = g.turnId === me;
-      text = mine ? '輪到你行動了' : `等待 ${nameOf(g.turnId)} 行動中…`;
+      const p = state.players.find(p => p.id === g.turnId);
+      text = mine ? '輪到你行動了' : p && !p.connected ? `${esc(p.name)} 斷線了，用同樣的名字和房號 ${state.code} 就能回來` : `等待 ${esc(nameOf(g.turnId))} 行動中…`;
     }
     if (deadline) {
       const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));

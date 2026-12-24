@@ -653,20 +653,53 @@ function sendAvatars(room, only) {
 function broadcast(room) { room.players.forEach(p => send(p.ws, viewFor(room, p))); }
 
 // ---------- 連線 ----------
+const LOBBY_MS = Number(process.env.MV_LOBBY_MS) || 60000;      // 會議室斷線多久後空出座位
+const EMPTY_MS = Number(process.env.MV_EMPTY_MS) || 10 * 60000; // 所有人都離線多久後關掉房間
+const PING_MS = Number(process.env.MV_PING_MS) || 10000;        // 多久檢查一次連線是不是還活著
+
+function dropRoom(room) { clearTimers(room); clearTimeout(room.emptyTimer); rooms.delete(room.code); }
+// 所有人都離線時先保留房間，讓大家有時間連回來
+function watchEmpty(room) {
+  clearTimeout(room.emptyTimer);
+  if (!room.players.length) return dropRoom(room);
+  if (room.players.some(p => p.connected)) return;
+  room.emptyTimer = setTimeout(() => dropRoom(room), EMPTY_MS);
+}
+// 讓這條連線坐進某個座位；原本開著的視窗會收到通知並停止自動重連，不會互相搶
+function attach(room, p, ws) {
+  if (p.ws && p.ws !== ws) { const old = p.ws; send(old, { type: 'replaced' }); setTimeout(() => { try { old.close(); } catch {} }, 200); }
+  p.ws = ws; p.connected = true;
+  clearTimeout(room.emptyTimer);
+}
+// 手機切到背景或沒訊號時，連線常常斷了卻沒通知，所以定期確認
+setInterval(() => wss.clients.forEach(ws => {
+  if (ws.alive === false) return ws.terminate();
+  ws.alive = false;
+  try { ws.ping(); } catch {}
+}), PING_MS);
+
 wss.on('connection', ws => {
   let room = null, player = null;
+  ws.alive = true;
+  ws.on('pong', () => { ws.alive = true; });
+  // 座位被別的視窗接手後，這條舊連線就不能再操作
+  const mine = () => room && player && player.ws === ws;
 
   ws.on('message', raw => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg) return;
+    ws.alive = true;
+    if (msg.type === 'ping') return send(ws, { type: 'pong' });
+    if (['resume', 'create', 'join'].includes(msg.type) && mine()) return;
 
     if (msg.type === 'resume') {
       const r = rooms.get(String(msg.code || '').toUpperCase());
-      const p = r && r.players.find(p => p.token === msg.token);
-      if (!p) return send(ws, { type: 'resumeFailed' });
+      const p = r && typeof msg.token === 'string' && r.players.find(p => p.token === msg.token);
+      if (!p) return send(ws, { type: 'resumeFailed', gone: !r });
       room = r; player = p;
-      if (p.ws && p.ws !== ws) try { p.ws.close(); } catch {}
-      p.ws = ws; p.connected = true;
+      attach(room, p, ws);
+      send(ws, { type: 'joined', code: room.code, token: p.token });
       sendAvatars(room, p);
       broadcast(room);
       return;
@@ -680,13 +713,29 @@ wss.on('connection', ws => {
       } else {
         const r = rooms.get(String(msg.code || '').trim().toUpperCase());
         if (!r) return send(ws, { type: 'error', text: '找不到這個房間' });
-        if (r.game) return send(ws, { type: 'error', text: '這個房間的遊戲已經開始了' });
+        // 斷線的人用同樣的名字（或這個瀏覽器記住的憑證）回到原本的座位
+        const back = r.players.find(p => typeof msg.token === 'string' && p.token === msg.token) || r.players.find(p => !p.connected && p.name === name);
+        if (back) {
+          room = r; player = back;
+          back.token = crypto.randomUUID(); // 換新憑證，舊裝置就不會再把座位搶回去
+          attach(room, back, ws);
+          send(ws, { type: 'joined', code: room.code, token: back.token });
+          sendAvatars(room, back);
+          broadcast(room);
+          return;
+        }
+        if (r.game) {
+          if (r.players.some(p => p.name === name)) return send(ws, { type: 'error', text: '這個名字目前還在線上；如果你剛斷線，請等半分鐘再試' });
+          const away = r.players.filter(p => !p.connected).map(p => p.name);
+          return send(ws, { type: 'error', text: away.length ? `遊戲已經開始。要回到原本的座位，請輸入斷線前的名字（${away.join('、')}）` : '這個房間的遊戲已經開始了' });
+        }
         if (r.players.length >= MAX_PLAYERS) return send(ws, { type: 'error', text: '房間已滿（最多 5 人）' });
-        if (r.players.some(p => p.name === name)) return send(ws, { type: 'error', text: '房間裡已經有人用這個暱稱' });
+        if (r.players.some(p => p.name === name)) return send(ws, { type: 'error', text: '房間裡已經有人用這個名字；如果你剛斷線，請等半分鐘再試' });
         room = r;
       }
       player = { id: crypto.randomUUID(), token: crypto.randomUUID(), name, ws, connected: true, tiles: [], seat: room.seatSeq++, avatar: cleanAvatar(msg.avatar) };
       room.players.push(player);
+      clearTimeout(room.emptyTimer);
       if (!room.hostId) room.hostId = player.id;
       room.captain = null;
       send(ws, { type: 'joined', code: room.code, token: player.token });
@@ -695,7 +744,7 @@ wss.on('connection', ws => {
       return;
     }
 
-    if (!room || !player) return;
+    if (!mine()) return;
     const isHost = room.hostId === player.id;
 
     if (msg.type === 'avatar') {
@@ -781,7 +830,7 @@ wss.on('connection', ws => {
   });
 
   function leave() {
-    if (!room || !player) return;
+    if (!mine()) return;
     if (!room.game) {
       room.players = room.players.filter(p => p !== player);
       room.captain = null;
@@ -790,8 +839,8 @@ wss.on('connection', ws => {
       player.connected = false;
       player.ws = null;
     }
-    if (room.players.every(p => !p.connected)) { clearTimers(room); rooms.delete(room.code); }
-    else broadcast(room);
+    watchEmpty(room);
+    broadcast(room);
     room = null; player = null;
   }
 
@@ -801,16 +850,17 @@ wss.on('connection', ws => {
     player.ws = null;
     broadcast(room);
     const r = room, p = player;
-    if (room.game) {
-      setTimeout(() => { if (r.players.every(x => !x.connected)) { clearTimers(r); rooms.delete(r.code); } }, 10 * 60 * 1000);
-    } else {
-      setTimeout(() => {
-        if (p.connected || r.game || !r.players.includes(p)) return;
+    watchEmpty(r);
+    if (!room.game) {
+      clearTimeout(p.lobbyTimer);
+      p.lobbyTimer = setTimeout(() => {
+        // 全部的人都離線時先保留（例如房主切到 LINE 傳連結）
+        if (p.connected || r.game || !r.players.includes(p) || !r.players.some(x => x.connected)) return;
         r.players = r.players.filter(x => x !== p);
         r.captain = null;
         if (r.hostId === p.id) r.hostId = r.players[0] ? r.players[0].id : null;
-        if (!r.players.length) rooms.delete(r.code); else broadcast(r);
-      }, 20000);
+        broadcast(r);
+      }, LOBBY_MS);
     }
   });
 });
